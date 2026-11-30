@@ -12,7 +12,7 @@ lazy val V = new {
   val logback      = "1.6.6"
   val owaspEncoder = "1.6.0"
   val pekko        = "1.7.1"
-  val pekkoHttp    = "1.4.2"
+  val pekkoHttp    = "2.0.0"
   val scalatest    = "3.2.20"
   val tapir        = "1.14.1"
 }
