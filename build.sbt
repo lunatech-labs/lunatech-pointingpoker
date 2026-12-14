@@ -14,7 +14,7 @@ lazy val V = new {
   val pekko        = "1.7.1"
   val pekkoHttp    = "1.4.2"
   val scalatest    = "3.2.20"
-  val tapir        = "1.14.1"
+  val tapir        = "1.14.2"
 }
 
 lazy val root = project
