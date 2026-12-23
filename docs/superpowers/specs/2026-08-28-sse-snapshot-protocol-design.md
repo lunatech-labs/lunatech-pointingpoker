@@ -47,8 +47,8 @@ returns a certificate for the right host re-signed by the customer's own
 Netskope tenant CA:
 
 ```
-issuer: emailAddress=certadmin@netskope.com; CN=ca.darva.de.goskope.com;
-        O=DARVA; L=NIORT; ST=FR; C=FR
+issuer: emailAddress=certadmin@netskope.com; CN=ca.<tenant>.goskope.com;
+        O=<customer>; L=<city>; ST=FR; C=FR
 ```
 
 So three things are facts rather than inferences. The vendor is Netskope. TLS
