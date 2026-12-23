@@ -16,6 +16,8 @@ updates:
       interval: "weekly"
       time: "07:00"
       timezone: "Europe/Amsterdam"
+    # At the limit, 5 by default, Dependabot stops its weekly checks without a word.
+    open-pull-requests-limit: 15
     ignore:
       # openapi-typescript needs TypeScript 5, and typescript-eslint stops before 6.1.
       - dependency-name: "typescript"
