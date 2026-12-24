@@ -22,6 +22,8 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+          # Maven Central refuses repeated downloads of sbt and the Scala libraries with HTTP 429.
+          cache: 'sbt'
 
       - uses: sbt/setup-sbt@v1
 
@@ -106,6 +108,14 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+          cache: 'sbt'
+          # Its own key: on a shared one this quicker job saves first, without the test job's libraries.
+          cache-dependency-path: |
+            **/*.sbt
+            **/project/build.properties
+            **/project/**.scala
+            **/project/**.sbt
+            .scalafmt.conf
 
       - uses: sbt/setup-sbt@v1
 
