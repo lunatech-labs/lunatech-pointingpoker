@@ -61,7 +61,7 @@ object RoomDataFixtures:
 
     def withHistory(entries: Room.Entry*): RoomData =
       RoomData.of(
-        data.state.copy(history = entries.toVector),
+        data.state.copy(history = Room.RoomState.empty.history.appendedAll(entries)),
         data.members,
         data.sessions,
         data.connections
@@ -154,7 +154,7 @@ object RoomDataFixtures:
 
   // A seat per user and a fresh round, for withUsers and the cases that build a RoomData by hand.
   def stateFor(users: Attendee*): Room.RoomState =
-    Room.RoomState("", Room.Round.fresh, seatsFor(users*), 1, Vector.empty)
+    Room.RoomState.empty.copy(seats = seatsFor(users*))
 
   private def withRound(data: RoomData, f: Room.Round => Room.Round): Room.RoomState =
     data.state.copy(round = f(data.state.round))

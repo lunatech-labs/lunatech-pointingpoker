@@ -150,11 +150,14 @@ object Room:
       round: Round,
       seats: Map[UUID, Seat],
       roundNumber: Int,
-      history: Vector[Entry]
+      history: BoundedVector[Entry]
   )
 
   object RoomState:
-    val empty: RoomState = RoomState("", Round.fresh, Map.empty, 1, Vector.empty)
+    // Six times the longest session in the access logs; see the 2026-12-28 history cap note.
+    val historyLimit     = 100
+    val empty: RoomState =
+      RoomState("", Round.fresh, Map.empty, 1, BoundedVector.empty(historyLimit))
 
   final case class Session(userId: UUID, name: String)
 
@@ -273,7 +276,8 @@ object Room:
         val next    = cleared.state.copy(
           currentIssue = issue,
           roundNumber = round + 1,
-          history = cleared.state.history ++ outcome.map(Entry(this.state.currentIssue, _))
+          history =
+            cleared.state.history.appendedAll(outcome.map(Entry(this.state.currentIssue, _)))
         )
         (cleared.copy(state = next), Applied)
 
@@ -436,6 +440,12 @@ object Room:
             data.acting(token) match
               case Right(_) =>
                 val (next, outcome) = data.nextIssue(round, issue, recorded)
+                if !data.state.history.isFull && next.state.history.isFull then
+                  context.log.info(
+                    "Room {} history reached its cap of {} rounds; the oldest now drop",
+                    roomId,
+                    RoomState.historyLimit
+                  )
                 replyTo ! outcome
                 receiveBehaviour(roomId, publish(next, context), gracePeriod, stopAfterIdle, timers)
               case Left(refusal) =>
