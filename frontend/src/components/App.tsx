@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import * as api from '../protocol/api'
+import { limits } from '../protocol/limits'
 import type { Role } from '../protocol/snapshot'
 import type { Connection } from '../room/connection'
 import {
@@ -36,7 +37,8 @@ const goTo = (id: string) => window.location.assign('/' + encodeURIComponent(id)
 export function App({ connection }: { connection: Connection }) {
   const room = useRoom(connection)
   const [roomId, setRoomId] = useState(pathRoom)
-  const [name, setName] = useState(localStorage.getItem('name') ?? '')
+  // maxLength cuts only what is typed, so a name stored before the cap is cut here.
+  const [name, setName] = useState((localStorage.getItem('name') ?? '').slice(0, limits.name))
   const [shownRole, setShownRole] = useState<Role>(defaultOnLoad ?? 'Voter')
   const [tab, setTab] = useState<LobbyTab>(pathRoom || joinTabOnLoad ? 'join' : 'create')
   const [error, setError] = useState('')

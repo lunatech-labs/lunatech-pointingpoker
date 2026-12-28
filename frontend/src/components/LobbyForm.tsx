@@ -1,5 +1,6 @@
 import './lobby-form.css'
 import { useId, type KeyboardEvent } from 'react'
+import { limits } from '../protocol/limits'
 import type { Role } from '../protocol/snapshot'
 import { roles } from '../room/joinRole'
 import { LobbyTabs, type LobbyTab } from './LobbyTabs'
@@ -84,6 +85,7 @@ export function LobbyForm(props: Props) {
         id={`${id}-name`}
         type="text"
         className="lobby-form-input"
+        maxLength={limits.name}
         value={name}
         disabled={disabled}
         onChange={e => onName(e.target.value)}

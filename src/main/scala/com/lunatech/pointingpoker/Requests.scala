@@ -20,11 +20,21 @@ object RoleWire:
   given Schema[Room.Role] = Schema.derivedEnumeration[Room.Role](encode = Some(tag))
 end RoleWire
 
+// Text caps in UTF-16 units, as `maxLength` counts them; the frontend reads them from the OpenAPI.
+object Limits:
+  val name       = 50
+  val issue      = 1000
+  val estimation = 16
+  // A next issue at the caps, every character JSON-escaped, is about 6.2 kB.
+  val bodyBytes: Long = 16 * 1024
+end Limits
+
 case class JoinRequest(name: String, role: Room.Role)
 object JoinRequest:
   given Decoder[JoinRequest] = deriveDecoder[JoinRequest]
   given Encoder[JoinRequest] = deriveEncoder[JoinRequest]
-  given Schema[JoinRequest]  = Schema.derived[JoinRequest]
+  given Schema[JoinRequest]  =
+    Schema.derived[JoinRequest].modify(_.name)(_.validate(Validator.maxLength(Limits.name)))
 
 case class VoteRequest(estimation: String)
 object VoteRequest:
@@ -39,7 +49,7 @@ object VoteRequest:
           if v.isBlank then ValidationResult.Invalid("an estimation needs a value")
           else ValidationResult.Valid
         )
-      )
+      ).validate(Validator.maxLength(Limits.estimation))
     )
 end VoteRequest
 
@@ -53,7 +63,8 @@ case class EditIssueRequest(issue: String)
 object EditIssueRequest:
   given Decoder[EditIssueRequest] = deriveDecoder[EditIssueRequest]
   given Encoder[EditIssueRequest] = deriveEncoder[EditIssueRequest]
-  given Schema[EditIssueRequest]  = Schema.derived[EditIssueRequest]
+  given Schema[EditIssueRequest]  =
+    Schema.derived[EditIssueRequest].modify(_.issue)(_.validate(Validator.maxLength(Limits.issue)))
 
 // The request's choice: Skip moves on and records nothing, so it is no Room.Outcome.
 enum Choice:
@@ -91,12 +102,16 @@ object Choice:
       .validate(Validator.custom {
         case Estimate(value) if value.isBlank =>
           ValidationResult.Invalid("an estimate needs a value")
+        case Estimate(value) if value.length > Limits.estimation =>
+          ValidationResult.Invalid(s"an estimate is at most ${Limits.estimation} characters")
         case _ => ValidationResult.Valid
       })
+  end given
 end Choice
 
 case class NextIssueRequest(round: Int, issue: String, outcome: Choice)
 object NextIssueRequest:
   given Decoder[NextIssueRequest] = deriveDecoder[NextIssueRequest]
   given Encoder[NextIssueRequest] = deriveEncoder[NextIssueRequest]
-  given Schema[NextIssueRequest]  = Schema.derived[NextIssueRequest]
+  given Schema[NextIssueRequest]  =
+    Schema.derived[NextIssueRequest].modify(_.issue)(_.validate(Validator.maxLength(Limits.issue)))
