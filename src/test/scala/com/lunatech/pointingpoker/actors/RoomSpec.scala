@@ -144,7 +144,7 @@ class RoomSpec extends AnyWordSpec with must.Matchers with BeforeAndAfterAll:
       val expected = Vector(Room.Entry("PP-1", Estimate("8")), Room.Entry("PP-2", Parked))
       inbox.expectMessage(Room.Applied)
       inbox.expectMessage(Room.Applied)
-      dataProbe.expectMessageType[Room.DataStatus].data.state.history mustBe expected
+      dataProbe.expectMessageType[Room.DataStatus].data.state.history.toList mustBe expected.toList
       expectSnapshot(userProbe) // The first move's publish; the second carries both entries.
       expectSnapshot(userProbe).history mustBe expected.toList
     }
@@ -161,7 +161,35 @@ class RoomSpec extends AnyWordSpec with must.Matchers with BeforeAndAfterAll:
       inbox.expectMessage(Room.Applied)
       val data = dataProbe.expectMessageType[Room.DataStatus].data
       data.state.currentIssue mustBe "PP-2"
-      data.state.history mustBe empty
+      data.state.history.toList mustBe empty
+    }
+
+    "keep the newest entries, and log once when the history fills" in {
+      val limit        = Room.RoomState.historyLimit
+      val (user, _)    = createUser(UUID.randomUUID(), "user1", true, "8")
+      val dataProbe    = testKit.createTestProbe[Room.DataStatus]()
+      val inbox        = testKit.createTestProbe[Room.NextIssueResult]()
+      val (_, roomRef) = createRoom(aSlug(), withUsers(user).withIssue("PP-0"))
+
+      // One watch over every step, recording where the line fires: a per-step zero-count
+      // watch waits ~100 ms each.
+      var step    = -1
+      var firedAt = List.empty[Int]
+      LoggingTestKit
+        .info("history reached its cap")
+        .withCustom { _ => firedAt = firedAt :+ step; true }
+        .expect {
+          for i <- 0 until 2 * limit do
+            step = i
+            val parked = Some(Room.Outcome.Parked)
+            roomRef ! Room.NextIssue(user.token, i + 1, s"PP-${i + 1}", parked, inbox.ref)
+            inbox.expectMessage(Room.Applied)
+            roomRef ! Room.GetData(dataProbe.ref)
+            val history = dataProbe.expectMessageType[Room.DataStatus].data.state.history
+            val newest  = (0 to i).map(n => s"PP-$n").takeRight(limit).toList
+            withClue(s"step $i: ")(history.toList.map(_.issue) mustBe newest)
+        }(using testKit.system)
+      firedAt mustBe List(limit - 1)
     }
 
     "move on from a voting round, and re-arm the auto-reveal" in {
