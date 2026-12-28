@@ -1,6 +1,7 @@
 import './issue-editor.css'
 import type { RefObject } from 'react'
 import { Check, X } from 'lucide-react'
+import { limits } from '../protocol/limits'
 import { fieldKey } from './fieldKey'
 
 type Props = {
@@ -22,6 +23,7 @@ export function IssueEditor({ text, editing, boxRef, onType, onSubmit, onCancel 
         enterKeyHint="done"
         aria-label="Current issue"
         className="issue-editor-field"
+        maxLength={limits.issue}
         value={text}
         readOnly={!editing}
         onChange={e => onType(e.target.value)}

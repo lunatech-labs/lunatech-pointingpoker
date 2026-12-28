@@ -26,9 +26,18 @@ import org.scalatest.BeforeAndAfterAll
 import org.scalatest.matchers.must
 import org.scalatest.wordspec.AnyWordSpec
 import com.lunatech.pointingpoker.JoinRequest
-import com.lunatech.pointingpoker.{EditIssueRequest, NextIssueRequest, RoleRequest, VoteRequest}
+import com.lunatech.pointingpoker.{
+  Choice,
+  EditIssueRequest,
+  Limits,
+  NextIssueRequest,
+  RoleRequest,
+  VoteRequest
+}
 import io.circe.syntax.*
 import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, StatusCodes}
+import org.apache.pekko.stream.scaladsl.Source
+import org.apache.pekko.util.ByteString
 import org.apache.pekko.http.scaladsl.server.{ExceptionHandler, RejectionHandler}
 import org.slf4j.LoggerFactory
 
@@ -665,5 +674,98 @@ class APISpec extends AnyWordSpec with must.Matchers with ScalatestRouteTest wit
       ) ~> apiRoute ~> check {
         status mustBe StatusCodes.NotFound
       }
+
+    "accept each capped field at its cap" in {
+      Post(s"/rooms/$roomId/join", json(JoinRequest("n" * Limits.name, Room.Role.Voter))) ~>
+        apiRoute ~> check {
+          status mustBe StatusCodes.NoContent
+        }
+      val token = Room.SessionToken.mint()
+      Post(s"/rooms/$roomId/vote", json(VoteRequest("e" * Limits.estimation))) ~> addHeader(
+        Cookie("session", token.raw)
+      ) ~> apiRoute ~> check {
+        status mustBe StatusCodes.NoContent
+      }
+      commandProbe.expectMessageType[RoomManager.Vote]
+      Post(s"/rooms/$roomId/edit-issue", json(EditIssueRequest("i" * Limits.issue))) ~> addHeader(
+        Cookie("session", token.raw)
+      ) ~> apiRoute ~> check {
+        status mustBe StatusCodes.NoContent
+      }
+      commandProbe.expectMessageType[RoomManager.EditIssue]
+      val atCaps = NextIssueRequest(4, "i" * Limits.issue, Choice.Estimate("e" * Limits.estimation))
+      Post(s"/rooms/$roomId/next-issue", json(atCaps)) ~> addHeader(
+        Cookie("session", token.raw)
+      ) ~> apiRoute ~> check {
+        status mustBe StatusCodes.NoContent
+      }
+      commandProbe.expectMessageType[RoomManager.NextIssue]
+    }
+
+    "answer 400 for each capped field one over its cap, without asking the room" in {
+      joinedRole.set(None)
+      Post(s"/rooms/$roomId/join", json(JoinRequest("n" * (Limits.name + 1), Room.Role.Voter))) ~>
+        apiRoute ~> check {
+          status mustBe StatusCodes.BadRequest
+        }
+      joinedRole.get() mustBe None
+      val over = List(
+        ("vote estimation", "vote", json(VoteRequest("e" * (Limits.estimation + 1)))),
+        ("edited issue", "edit-issue", json(EditIssueRequest("i" * (Limits.issue + 1)))),
+        (
+          "next issue",
+          "next-issue",
+          json(NextIssueRequest(4, "i" * (Limits.issue + 1), Choice.Skip))
+        ),
+        (
+          "next estimate",
+          "next-issue",
+          json(NextIssueRequest(4, "PP-2", Choice.Estimate("e" * (Limits.estimation + 1))))
+        )
+      )
+      for (field, path, body) <- over do
+        Post(s"/rooms/$roomId/$path", body) ~> addHeader(
+          Cookie("session", Room.SessionToken.mint().raw)
+        ) ~> apiRoute ~> check {
+          withClue(s"$field: ")(status mustBe StatusCodes.BadRequest)
+        }
+      commandProbe.expectNoMessage(300.millis)
+    }
+
+    "answer 413 for a body over the size limit, whole or chunked" in {
+      val body   = VoteRequest("e" * Limits.bodyBytes.toInt).asJson.noSpaces
+      val chunks = body.grouped(1024).map(c => HttpEntity.ChunkStreamPart(ByteString(c))).toList
+      for entity <- List(
+          HttpEntity(ContentTypes.`application/json`, body),
+          HttpEntity.Chunked(ContentTypes.`application/json`, Source(chunks))
+        )
+      do
+        Post(s"/rooms/$roomId/vote", entity) ~> addHeader(
+          Cookie("session", Room.SessionToken.mint().raw)
+        ) ~> apiRoute ~> check {
+          status mustBe StatusCodes.ContentTooLarge
+        }
+      end for
+      commandProbe.expectNoMessage(300.millis)
+    }
+
+    // The size limit must leave room for the largest valid body: every character escaped.
+    "accept a next issue at the caps with every character escaped" in {
+      val escaped = (n: Int) => "\\u0057" * n
+      val body    =
+        s"""{"round":4,"issue":"${escaped(
+            Limits.issue
+          )}","outcome":{"type":"Estimate","value":"${escaped(
+            Limits.estimation
+          )}"}}"""
+      Post(
+        s"/rooms/$roomId/next-issue",
+        HttpEntity(ContentTypes.`application/json`, body)
+      ) ~> addHeader(Cookie("session", Room.SessionToken.mint().raw)) ~> apiRoute ~> check {
+        status mustBe StatusCodes.NoContent
+      }
+      commandProbe.expectMessageType[RoomManager.NextIssue] match
+        case RoomManager.NextIssue(_, _, _, issue, _, _) => issue mustBe "W" * Limits.issue
+    }
   }
 end APISpec

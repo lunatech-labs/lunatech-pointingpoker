@@ -564,7 +564,8 @@
         ],
         "properties" : {
           "issue" : {
-            "type" : "string"
+            "type" : "string",
+            "maxLength" : 1000
           }
         }
       },
@@ -594,7 +595,8 @@
         ],
         "properties" : {
           "name" : {
-            "type" : "string"
+            "type" : "string",
+            "maxLength" : 50
           },
           "role" : {
             "$ref" : "#/components/schemas/Role"
@@ -615,7 +617,8 @@
             "format" : "int32"
           },
           "issue" : {
-            "type" : "string"
+            "type" : "string",
+            "maxLength" : 1000
           },
           "outcome" : {
             "$ref" : "#/components/schemas/Choice"
@@ -676,7 +679,8 @@
         ],
         "properties" : {
           "estimation" : {
-            "type" : "string"
+            "type" : "string",
+            "maxLength" : 16
           }
         }
       }

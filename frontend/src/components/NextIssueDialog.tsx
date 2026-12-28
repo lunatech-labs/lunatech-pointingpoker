@@ -2,6 +2,7 @@ import './issue-editor.css'
 import './next-issue-dialog.css'
 import { useId } from 'react'
 import { ArrowRight, X } from 'lucide-react'
+import { limits } from '../protocol/limits'
 import type { useNextIssue } from './useNextIssue'
 import { type Choice, sameChoice } from '../room/nextIssue'
 import { shortForm } from '../room/history'
@@ -92,6 +93,7 @@ export function NextIssueDialog({ next, issue, position, onClosed }: Props) {
                 rows={1}
                 enterKeyHint="done"
                 className="issue-editor-field"
+                maxLength={limits.issue}
                 value={draft}
                 readOnly={sending}
                 onChange={e => type(e.target.value)}

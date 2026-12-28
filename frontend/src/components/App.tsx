@@ -10,6 +10,7 @@ import {
   rememberRole,
   storedDefault
 } from '../room/joinRole'
+import { storedName } from '../room/storedName'
 import { ownRoleOf } from '../room/view'
 import { Banners } from './Banners'
 import { LobbyForm } from './LobbyForm'
@@ -36,7 +37,7 @@ const goTo = (id: string) => window.location.assign('/' + encodeURIComponent(id)
 export function App({ connection }: { connection: Connection }) {
   const room = useRoom(connection)
   const [roomId, setRoomId] = useState(pathRoom)
-  const [name, setName] = useState(localStorage.getItem('name') ?? '')
+  const [name, setName] = useState(storedName(localStorage))
   const [shownRole, setShownRole] = useState<Role>(defaultOnLoad ?? 'Voter')
   const [tab, setTab] = useState<LobbyTab>(pathRoom || joinTabOnLoad ? 'join' : 'create')
   const [error, setError] = useState('')

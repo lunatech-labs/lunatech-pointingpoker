@@ -468,8 +468,8 @@ const crossingRead = async page => {
   return { boxes, scale: computed }
 }
 
-// A protocol voter's name with no space, which nothing caps.
-const LONG_NAME = 'W'.repeat(60)
+// A protocol voter's name with no space, at the server's cap.
+const LONG_NAME = 'W'.repeat(50)
 
 // How far the page scrolls sideways, after the fonts and two frames as readBoxes reads.
 const sideways = page =>
@@ -841,7 +841,7 @@ test.describe(() => {
     const { page } = await join('Alice')
     await page.setViewportSize(floor)
     await setIssue(page, 'https://acme.atlassian.net/jira/software/projects/PP/boards/3?selectedIssue=PP-77')
-    const wide = { type: 'Estimate', value: 'W'.repeat(30) }
+    const wide = { type: 'Estimate', value: 'W'.repeat(16) }
     await recordRounds(page, room, 1, ['PP-2', 'PP-3'], [{ type: 'Estimate', value: '3' }, wide])
     await expect(historyRows(page)).toHaveCount(2)
     const list = historyList(page)

@@ -91,7 +91,7 @@ test('an off-deck value widens the column up to its cap', async ({ join, room })
   expect(whole.slot.cut, 'a million shown whole').toBe(false)
   expect(whole.slot.width, 'the column widened').toBeGreaterThan(w0)
 
-  await recordRounds(page, room, 3, ['PP-4'], [estimate('W'.repeat(30))])
+  await recordRounds(page, room, 3, ['PP-4'], [estimate('W'.repeat(16))])
   await expect(historyRows(page)).toHaveCount(3)
   const { row, slot, text } = (await readRows(list)).at(-1)
   expect(slot.height, 'one line').toBeLessThanOrEqual(row.height + 0.5)

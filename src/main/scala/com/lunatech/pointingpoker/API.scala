@@ -2,7 +2,7 @@ package com.lunatech.pointingpoker
 
 import org.apache.pekko.actor.typed.{ActorRef, ActorSystem, SpawnProtocol}
 import org.apache.pekko.http.scaladsl.Http
-import org.apache.pekko.http.scaladsl.server.Directives.concat
+import org.apache.pekko.http.scaladsl.server.Directives.{concat, withSizeLimit}
 import org.apache.pekko.http.scaladsl.server.Route
 import org.apache.pekko.http.scaladsl.settings.ServerSettings
 import org.apache.pekko.actor.typed.scaladsl.AskPattern.*
@@ -186,11 +186,13 @@ class API(
 
   // Pages last: their slug matcher answers every single-segment GET, so nothing after it is reached.
   val route: Route =
-    concat(
-      ProbeRoutes(probeConfig).route,
-      PekkoHttpServerInterpreter().toRoute(endpoints),
-      PageRoutes(apiConfig).route
-    )
+    withSizeLimit(Limits.bodyBytes) {
+      concat(
+        ProbeRoutes(probeConfig).route,
+        PekkoHttpServerInterpreter().toRoute(endpoints),
+        PageRoutes(apiConfig).route
+      )
+    }
 
   def run(): Future[Http.ServerBinding] =
     log.info("Starting API on host port {}:{}", apiConfig.host, apiConfig.port)
