@@ -4,8 +4,8 @@ package com.lunatech.pointingpoker.actors
 final case class BoundedVector[A] private (limit: Int, items: Vector[A]):
   def appendedAll(more: IterableOnce[A]): BoundedVector[A] =
     BoundedVector(limit, (items ++ more).takeRight(limit))
-  def isFull: Boolean    = items.size == limit
-  def toList: List[A]    = items.toList
+  def isFull: Boolean = items.size == limit
+  def toList: List[A] = items.toList
 
 object BoundedVector:
   def empty[A](limit: Int): BoundedVector[A] = BoundedVector(limit, Vector.empty)

@@ -22,3 +22,4 @@ class BoundedVectorSpec extends AnyWordSpec with must.Matchers:
       two.appendedAll(List(3, 4)).isFull mustBe true
     }
   }
+end BoundedVectorSpec
