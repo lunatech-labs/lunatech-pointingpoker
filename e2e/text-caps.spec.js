@@ -46,15 +46,15 @@ test('the name and issue fields stop at the caps, and the server takes what they
 })
 
 // maxLength cuts only what is typed, so the app cuts a name stored before the cap.
-test('a stored name over the cap is cut, and the room path joins with it', async ({
+test('a stored name over the cap is cut, where the room path joins and a mistyped one offers', async ({
   visitor,
   room
 }) => {
-  const page = await visitor()
-  await page.context().addInitScript(name => {
-    localStorage.setItem('name', name)
-    localStorage.setItem('defaultRole', 'Voter')
-  }, 'N'.repeat(NAME_CAP + 1))
+  const page = await visitor({ name: 'N'.repeat(NAME_CAP + 1), defaultRole: 'Voter' })
+  // The mistyped path first: a join stores the cut name back.
+  await page.goto('/brave-golden-oter')
+  const offer = `brave-golden-otter Join as ${'N'.repeat(NAME_CAP)}`
+  await expect(page.getByRole('link', { name: offer, exact: true })).toBeVisible()
   await page.goto(`/${room}`)
   await expect(inRoom(page)).toBeVisible()
   await expect(participantEntry(page, 'N'.repeat(NAME_CAP))).toBeVisible()

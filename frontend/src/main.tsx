@@ -7,6 +7,7 @@ import { NotARoom } from './components/NotARoom'
 import * as api from './protocol/api'
 import { createConnection } from './room/connection'
 import { mintConnectionId } from './room/connectionId'
+import { storedName } from './room/storedName'
 
 const root = createRoot(document.getElementById('root')!)
 const handOver = document.querySelector<HTMLMetaElement>('meta[name="not-a-room"]')
@@ -19,7 +20,7 @@ if (handOver) {
       <NotARoom
         typed={handOver.content}
         suggestion={handOver.dataset.suggestion}
-        name={localStorage.getItem('name') ?? ''}
+        name={storedName(localStorage)}
       />
     </StrictMode>
   )
