@@ -189,7 +189,7 @@ class API(
 
   // Throwaway: echoes forwarding headers to the caller only, logging nothing, to find the trusted entry.
   private val forwardedCheck: Route =
-    (get & path("debug" / "forwarded") & extractRequest) { request =>
+    (path("debug" / "forwarded") & get & extractRequest) { request =>
       val shown  = Set("x-forwarded-for", "forwarded", "x-real-ip", "x-forwarded-proto", "via")
       val values =
         request.headers.filter(h => shown(h.lowercaseName)).map(h => s"${h.name}: ${h.value}")
