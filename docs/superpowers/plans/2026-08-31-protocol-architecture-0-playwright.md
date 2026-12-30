@@ -332,7 +332,7 @@ Everything needed for one browser case to drive the real app through the stub in
 
 Run: `npm ping`
 
-If the registry is unreachable, stop and report BLOCKED: this task cannot be done offline. The Netskope whitelist covered `registry.npmjs.org` and `cdn.playwright.dev` when this plan was written.
+If the registry is unreachable, stop and report BLOCKED: this task cannot be done offline. The network whitelist covered `registry.npmjs.org` and `cdn.playwright.dev` when this plan was written.
 
 - [x] **Step 2: Install Playwright and the two engines**
 

@@ -7,14 +7,14 @@ Supersedes: `docs/superpowers/specs/2026-08-26-sse-delta-resync-design.md`
 
 Kept for three things worth reading: the long-polling analysis at option 6 of
 "Approaches considered", which is still the standing fallback design; the
-measurement table behind the snapshot-versus-replay comparison; and the Netskope
+measurement table behind the snapshot-versus-replay comparison; and the proxy
 investigation. Superseded
 rather than amended because §6's bounded mode, the proxy validation ladder and
 their scaffolding account for more of its length than everything that survives.
 
 ## Purpose
 
-Fixes SSE connectivity for a customer whose network path includes a Netskope
+Fixes SSE connectivity for a customer whose network path includes a
 content-scanning appliance that buffers the entire HTTP response before
 releasing anything, and delivers nothing (not even headers) to the browser for
 a stream that never completes. Its kill deadline is not yet measured; see
@@ -44,14 +44,14 @@ never reaches the browser either.
 
 A `curl -v` against `pointingpoker.lunatech.com` from inside that network
 returns a certificate for the right host re-signed by the customer's own
-Netskope tenant CA:
+tenant CA on the proxy vendor's platform:
 
 ```
-issuer: emailAddress=certadmin@netskope.com; CN=ca.<tenant>.goskope.com;
+issuer: emailAddress=<vendor contact>; CN=ca.<tenant>.<vendor domain>;
         O=<customer>; L=<city>; ST=FR; C=FR
 ```
 
-So three things are facts rather than inferences. The vendor is Netskope. TLS
+So three things are facts rather than inferences. The vendor is identified (name withheld). TLS
 is terminated and the body inspected mid-path, which is the mechanism behind
 the buffering rather than an analogy to how scanners usually behave. And the
 same trace reports `ALPN: server did not agree on a protocol` followed by
