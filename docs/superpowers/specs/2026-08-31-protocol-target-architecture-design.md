@@ -7,7 +7,7 @@ Supersedes: `docs/superpowers/specs/2026-08-28-sse-snapshot-protocol-design.md`
 ## Purpose
 
 The customer's connectivity failure that drove the 08-28 design has been
-resolved by a whitelist on their Netskope appliance. The urgency is gone, so
+resolved by a whitelist on their scanning proxy. The urgency is gone, so
 this document does what a deadline made impossible: it re-derives the protocol
 from the requirements instead of from the failure, decides the questions the
 08-28 design had to take as given, and lays out an ordered path from today's
@@ -3200,7 +3200,7 @@ says why.
 | 08-20 session identity | Current and implemented. The cookie-lifetime question is reaffirmed rather than reopened: it stays a session cookie, since no durable auth session is in the target. Its scope is unchanged as well, `Path=/rooms/:slug` and one slot per room, an earlier draft's per-tab path having been dropped for the reasons in section 4. The same-room two-tab collision that design did not examine closes at step 6 through idempotent `/join`, which makes the shared slot resolve to one participant instead of displacing the first tab. |
 | 08-24 backpressure | Decisions superseded (`fail` becomes `dropHead`, and the grace period narrows to transient drops only once step 6 lands explicit leave, rather than delaying every departure), findings retained. Its empirical discoveries must survive the edit: `Source.actorRef` with `bufferSize = 0` silently bypassing the overflow strategy, and the connection-establishment race. Nothing else records either. |
 | 08-26 delta resync | Already superseded, now doubly so. Kept as history. |
-| 08-28 snapshot protocol | Superseded by this document, and kept for three things worth reading: the long-polling analysis at option 6 of its "Approaches considered", which is still the standing fallback design though it assumes a version cursor this design drops (see the caveats under "Deferred, with triggers"); the measurement table behind the snapshot-versus-replay comparison; and the Netskope investigation. Superseded rather than amended because §6's bounded mode, the proxy validation ladder and their scaffolding account for more of its 3,001 lines than everything that survives. |
+| 08-28 snapshot protocol | Superseded by this document, and kept for three things worth reading: the long-polling analysis at option 6 of its "Approaches considered", which is still the standing fallback design though it assumes a version cursor this design drops (see the caveats under "Deferred, with triggers"); the measurement table behind the snapshot-versus-replay comparison; and the proxy investigation. Superseded rather than amended because §6's bounded mode, the proxy validation ladder and their scaffolding account for more of its 3,001 lines than everything that survives. |
 | 08-30 e2e testkit | Amended, not superseded. The stub and harness survive, the bounded-mode cases go, the characterization cases arrive. |
 
 ## Roadmap changes
