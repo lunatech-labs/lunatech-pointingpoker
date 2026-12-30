@@ -2,7 +2,8 @@ package com.lunatech.pointingpoker
 
 import org.apache.pekko.actor.typed.{ActorRef, ActorSystem, SpawnProtocol}
 import org.apache.pekko.http.scaladsl.Http
-import org.apache.pekko.http.scaladsl.server.Directives.concat
+import org.apache.pekko.http.scaladsl.model.{AttributeKeys, HttpEntity}
+import org.apache.pekko.http.scaladsl.server.Directives.*
 import org.apache.pekko.http.scaladsl.server.Route
 import org.apache.pekko.http.scaladsl.settings.ServerSettings
 import org.apache.pekko.actor.typed.scaladsl.AskPattern.*
@@ -19,7 +20,9 @@ import sttp.model.headers.{Cookie as SttpCookie, CookieValueWithMeta}
 import sttp.model.sse.ServerSentEvent as SttpSse
 import sttp.tapir.server.pekkohttp.PekkoHttpServerInterpreter
 
+import java.lang.management.ManagementFactory
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters.*
 import scala.util.Failure
 
 class API(
@@ -184,9 +187,25 @@ class API(
     }
   )
 
+  // Throwaway: echoes forwarding headers to the caller only, logging nothing, to find the trusted entry.
+  private val forwardedCheck: Route =
+    (get & path("debug" / "forwarded") & extractRequest) { request =>
+      val shown  = Set("x-forwarded-for", "forwarded", "x-real-ip", "x-forwarded-proto", "via")
+      val values =
+        request.headers.filter(h => shown(h.lowercaseName)).map(h => s"${h.name}: ${h.value}")
+      val peer  = request.attributes.get(AttributeKeys.remoteAddress).fold("unknown")(_.toString)
+      val names = request.headers.map(_.name).mkString(", ")
+      val gcs   = ManagementFactory.getGarbageCollectorMXBeans.asScala.map(_.getName).mkString(", ")
+      val rt    = Runtime.getRuntime
+      val jvm   = s"gc: $gcs; max heap MiB: ${rt.maxMemory >> 20}; cpus: ${rt.availableProcessors}"
+      val lines = s"peer: $peer" +: values :+ s"all header names: $names" :+ jvm
+      complete(HttpEntity(lines.mkString("\n")))
+    }
+
   // Pages last: their slug matcher answers every single-segment GET, so nothing after it is reached.
   val route: Route =
     concat(
+      forwardedCheck,
       ProbeRoutes(probeConfig).route,
       PekkoHttpServerInterpreter().toRoute(endpoints),
       PageRoutes(apiConfig).route
