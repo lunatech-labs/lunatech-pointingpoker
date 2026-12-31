@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import type { JoinOutcome } from '../protocol/api'
-import type { Role } from '../protocol/snapshot'
+import { ApiError, type JoinOutcome } from '../protocol/api'
+import type { HistoryAnswer, Role } from '../protocol/snapshot'
 import {
   createConnection,
   decide,
   FETCH_TIMEOUT_MS,
+  shouldPull,
   STALE_MS,
   TICK_MS,
   type Stream
@@ -31,7 +32,6 @@ const frame = JSON.stringify({
   currentIssue: 'PP-1',
   votesRevealed: false,
   round: 1,
-  history: [],
   users: [{ id: 'a', name: 'Alice', seat: { type: 'Voter', estimation: { type: 'NoEstimation' } } }]
 })
 
@@ -56,6 +56,19 @@ describe('decide', () => {
   )
 })
 
+describe('shouldPull', () => {
+  it.each([
+    [1, 0, false, true],
+    [2, 1, false, true],
+    [1, 1, false, false],
+    [2, 1, true, false],
+    [0, 0, false, false],
+    [1, 2, false, false]
+  ])('latest round %i, held round %i, in flight %s: %s', (latest, held, inFlight, expected) => {
+    expect(shouldPull(latest, held, inFlight)).toBe(expected)
+  })
+})
+
 describe('createConnection', () => {
   let streams: FakeStream[]
   // Whether another stream was still open as each one opened.
@@ -69,6 +82,7 @@ describe('createConnection', () => {
   }
   let fetchPage: Mock<(url: string, init: RequestInit) => Promise<Response>>
   let join: Mock<(roomId: string, name: string, role: Role) => Promise<JoinOutcome>>
+  let pullHistory: Mock<(roomId: string, signal: AbortSignal) => Promise<HistoryAnswer>>
   const connect = () =>
     createConnection({
       connectionId: 'c-1',
@@ -81,6 +95,7 @@ describe('createConnection', () => {
       },
       sendBeacon: url => void beacons.push(url),
       fetchPage,
+      pullHistory,
       events,
       location
     })
@@ -99,6 +114,7 @@ describe('createConnection', () => {
     location = { assign: vi.fn(), reload: vi.fn(), replace: vi.fn() }
     fetchPage = vi.fn(() => Promise.resolve(new Response(null, { status: 502 })))
     join = vi.fn(() => Promise.resolve<JoinOutcome>('joined'))
+    pullHistory = vi.fn(() => Promise.resolve({ round: 1, entries: [] }))
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.useFakeTimers()
   })
@@ -437,6 +453,134 @@ describe('createConnection', () => {
       c.refused()
       await vi.advanceTimersByTimeAsync(0)
       expect(fetchPage).not.toHaveBeenCalled()
+    })
+  })
+  describe('the history pull', () => {
+    const at = (round: number) => JSON.stringify({ ...JSON.parse(frame), round })
+    const held = (round: number): HistoryAnswer => ({ round, entries: [] })
+    const opened = (data = frame) => {
+      const c = connect()
+      c.open('r')
+      streams[0].open()
+      streams[0].message(data)
+      return c
+    }
+
+    it('pulls once on a snapshot ahead of the held history, and holds the answer', async () => {
+      const answer = { round: 1, entries: [{ issue: 'PP-0', outcome: { type: 'Parked' as const } }] }
+      pullHistory.mockResolvedValueOnce(answer)
+      const c = opened()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(pullHistory).toHaveBeenCalledWith('r', expect.any(AbortSignal))
+      expect(c.getSnapshot().history).toEqual(answer)
+      await vi.advanceTimersByTimeAsync(3 * TICK_MS)
+      expect(pullHistory).toHaveBeenCalledTimes(1)
+    })
+
+    it('holds an empty first answer', async () => {
+      const c = opened()
+      expect(c.getSnapshot().history).toEqual(held(0))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(c.getSnapshot().history).toEqual(held(1))
+    })
+
+    it('pulls again at once when an answer is still behind', async () => {
+      pullHistory.mockResolvedValueOnce(held(2)).mockResolvedValueOnce(held(3))
+      const c = opened(at(3))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(pullHistory).toHaveBeenCalledTimes(2)
+      expect(c.getSnapshot().history).toEqual(held(3))
+    })
+
+    it('makes no second pull on a failure before the next tick, which retries', async () => {
+      pullHistory.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      const c = opened()
+      await vi.advanceTimersByTimeAsync(TICK_MS - 1)
+      expect(pullHistory).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(pullHistory).toHaveBeenCalledTimes(2)
+      expect(c.getSnapshot().history).toEqual(held(1))
+    })
+
+    it('abandons a pull after FETCH_TIMEOUT_MS, and the next tick pulls', async () => {
+      const signals: AbortSignal[] = []
+      pullHistory.mockImplementationOnce((_id, signal) => {
+        signals.push(signal)
+        return new Promise((_resolve, reject) =>
+          signal.addEventListener('abort', () => reject(new DOMException('', 'AbortError')))
+        )
+      })
+      // Off the tick grid, so the abort and the tick that retries fall at distinct times.
+      connect().open('r')
+      await vi.advanceTimersByTimeAsync(1_000)
+      streams[0].message(frame)
+      await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS - 1)
+      expect(signals[0].aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(signals[0].aborted).toBe(true)
+      expect(pullHistory).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      expect(pullHistory).toHaveBeenCalledTimes(2)
+    })
+
+    it('takes a 401 to the refused path', async () => {
+      pullHistory.mockRejectedValueOnce(new ApiError('history', 401))
+      const c = opened()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(c.getSnapshot().lost).toBe(true)
+      expect(fetchPage).toHaveBeenCalledWith('/r', expect.objectContaining({ redirect: 'manual' }))
+    })
+
+    it('pulls again and re-refuses on a later tick after a 401', async () => {
+      pullHistory.mockRejectedValue(new ApiError('history', 401))
+      opened()
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      expect(pullHistory).toHaveBeenCalledTimes(2)
+      expect(fetchPage).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps a pull in flight across a stream reopen', async () => {
+      const signals: AbortSignal[] = []
+      pullHistory.mockRejectedValue(new TypeError('Failed to fetch'))
+      opened()
+      // The tick at 30 s starts a pull that hangs; the one at 35 s reopens, before its 10 s timeout.
+      await vi.advanceTimersByTimeAsync(30_000 - 1)
+      pullHistory.mockImplementation((_id, signal) => {
+        signals.push(signal)
+        return new Promise(() => {})
+      })
+      await vi.advanceTimersByTimeAsync(STALE_MS - 30_000 + 1)
+      expect(streams).toHaveLength(2)
+      expect(signals).toHaveLength(1)
+      expect(signals[0].aborted).toBe(false)
+    })
+
+    it('never takes a 404 or a bad body to the refused path', async () => {
+      pullHistory
+        .mockRejectedValueOnce(new ApiError('history', 404))
+        .mockRejectedValueOnce(new Error('the schema refused the body'))
+      const c = opened()
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      expect(pullHistory).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetchPage).not.toHaveBeenCalled()
+      expect(c.getSnapshot().lost).toBe(false)
+    })
+
+    it('aborts the pull in flight on leave, and starts none after', async () => {
+      let answered: (answer: HistoryAnswer) => void = () => {}
+      const signals: AbortSignal[] = []
+      pullHistory.mockImplementationOnce((_id, signal) => {
+        signals.push(signal)
+        return new Promise(resolve => (answered = resolve))
+      })
+      const c = opened(at(3))
+      c.leave()
+      expect(signals[0].aborted).toBe(true)
+      answered(held(2))
+      await vi.advanceTimersByTimeAsync(2 * TICK_MS)
+      expect(pullHistory).toHaveBeenCalledTimes(1)
+      expect(c.getSnapshot().history).toEqual(held(0))
     })
   })
 })

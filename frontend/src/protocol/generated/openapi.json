@@ -162,6 +162,52 @@
         }
       }
     },
+    "/rooms/{roomId}/history" : {
+      "get" : {
+        "operationId" : "getRoomsRoomidHistory",
+        "parameters" : [
+          {
+            "name" : "roomId",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          },
+          {
+            "name" : "session",
+            "in" : "cookie",
+            "required" : false,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/History"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : ""
+          }
+        }
+      }
+    },
     "/rooms/{roomId}/vote" : {
       "post" : {
         "operationId" : "postRoomsRoomidVote",
@@ -569,6 +615,22 @@
           }
         }
       },
+      "Entry" : {
+        "title" : "Entry",
+        "type" : "object",
+        "required" : [
+          "issue",
+          "outcome"
+        ],
+        "properties" : {
+          "issue" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "$ref" : "#/components/schemas/Outcome"
+          }
+        }
+      },
       "Estimate" : {
         "title" : "Estimate",
         "type" : "object",
@@ -583,6 +645,26 @@
           "type" : {
             "type" : "string",
             "const" : "Estimate"
+          }
+        }
+      },
+      "History" : {
+        "title" : "History",
+        "type" : "object",
+        "required" : [
+          "round",
+          "entries"
+        ],
+        "properties" : {
+          "round" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Entry"
+            }
           }
         }
       },
@@ -625,8 +707,56 @@
           }
         }
       },
+      "Outcome" : {
+        "title" : "Outcome",
+        "oneOf" : [
+          {
+            "$ref" : "#/components/schemas/RecordedEstimate"
+          },
+          {
+            "$ref" : "#/components/schemas/RecordedParked"
+          }
+        ],
+        "discriminator" : {
+          "propertyName" : "type",
+          "mapping" : {
+            "Estimate" : "#/components/schemas/RecordedEstimate",
+            "Parked" : "#/components/schemas/RecordedParked"
+          }
+        }
+      },
       "Parked" : {
         "title" : "Parked",
+        "type" : "object",
+        "required" : [
+          "type"
+        ],
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "const" : "Parked"
+          }
+        }
+      },
+      "RecordedEstimate" : {
+        "title" : "RecordedEstimate",
+        "type" : "object",
+        "required" : [
+          "value",
+          "type"
+        ],
+        "properties" : {
+          "value" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "const" : "Estimate"
+          }
+        }
+      },
+      "RecordedParked" : {
+        "title" : "RecordedParked",
         "type" : "object",
         "required" : [
           "type"

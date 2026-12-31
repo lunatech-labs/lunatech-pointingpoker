@@ -194,6 +194,25 @@ class RoomManagerSpec extends AnyWordSpec with must.Matchers with BeforeAndAfter
       roomProbe.expectMessage(Room.ValidateToken(token, resultProbe.ref))
     }
 
+    "pass PullHistory through to an existing room" in {
+      val roomId     = aSlug()
+      val roomProbe  = testKit.createTestProbe[Room.Command]()
+      val managerRef =
+        testKit.spawn(
+          RoomManager.receiveBehaviour(
+            RoomManagerData(Map(roomId -> roomProbe.ref)),
+            testGracePeriod,
+            testStopAfterIdle
+          )
+        )
+      val pullProbe = testKit.createTestProbe[Room.HistoryPull]()
+      val token     = Room.SessionToken.mint()
+
+      managerRef ! RoomManager.PullHistory(roomId, token, pullProbe.ref)
+
+      roomProbe.expectMessage(Room.PullHistory(token, pullProbe.ref))
+    }
+
     "pass RequestSession through to an existing room without creating a new one" in {
       val roomId     = aSlug()
       val roomProbe  = testKit.createTestProbe[Room.Command]()
@@ -233,6 +252,20 @@ class RoomManagerSpec extends AnyWordSpec with must.Matchers with BeforeAndAfter
       )
 
       resultProbe.expectMessage(Room.Unresolved)
+      behaviorTestKit.retrieveAllEffects() mustBe empty
+    }
+
+    "answer PullHistory against an unknown room as Unresolved instead of creating it" in {
+      val behaviorTestKit = BehaviorTestKit(RoomManager(testGracePeriod, testStopAfterIdle))
+      val pullProbe       = testKit.createTestProbe[Room.HistoryPull]()
+
+      behaviorTestKit.retrieveAllEffects()
+
+      behaviorTestKit.run(
+        RoomManager.PullHistory(aSlug(), Room.SessionToken.mint(), pullProbe.ref)
+      )
+
+      pullProbe.expectMessage(Room.Unresolved)
       behaviorTestKit.retrieveAllEffects() mustBe empty
     }
 

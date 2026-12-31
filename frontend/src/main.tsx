@@ -33,6 +33,7 @@ if (handOver) {
     openStream: url => new EventSource(url),
     sendBeacon: url => void navigator.sendBeacon(url),
     fetchPage: (url, init) => fetch(url, init),
+    pullHistory: api.history,
     events: window,
     location: window.location
   })

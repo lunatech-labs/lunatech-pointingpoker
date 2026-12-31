@@ -27,23 +27,29 @@ function build(object: ObjectOf) {
     object({ type: z.literal('Estimate'), value: z.string() }),
     object({ type: z.literal('Parked') })
   ])
-  return object({
+  const entry = object({ issue: z.string(), outcome })
+  const snapshot = object({
     you: z.string(),
     currentIssue: z.string(),
     votesRevealed: z.boolean(),
     round: z.number().int(),
-    history: z.array(object({ issue: z.string(), outcome })),
     users: z.array(participant)
   })
+  // What GET /rooms/{roomId}/history answers, entries oldest first.
+  const history = object({ round: z.number().int(), entries: z.array(entry) })
+  return { snapshot, history }
 }
 
 // Lenient for the page: an unknown field is dropped, since refusing it could only break the room.
-export const snapshotSchema = build(z.object)
-// Typed as z.object: only the unknown-key rule differs, and nothing infers from this one.
-export const strictSnapshotSchema = build(z.strictObject as ObjectOf)
+export const { snapshot: snapshotSchema, history: historySchema } = build(z.object)
+// Typed as z.object: only the unknown-key rule differs, and nothing infers from these.
+export const { snapshot: strictSnapshotSchema, history: strictHistorySchema } = build(
+  z.strictObject as ObjectOf
+)
 
 export type RoomSnapshot = z.infer<typeof snapshotSchema>
+export type HistoryAnswer = z.infer<typeof historySchema>
 export type Participant = RoomSnapshot['users'][number]
-export type Entry = RoomSnapshot['history'][number]
+export type Entry = HistoryAnswer['entries'][number]
 export type Seat = Participant['seat']
 export type Estimation = Extract<Seat, { type: 'Voter' }>['estimation']

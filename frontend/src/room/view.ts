@@ -59,7 +59,7 @@ export type View = {
 export const ownRoleOf = (s: RoomSnapshot): Seat['type'] | null =>
   s.users.find(u => u.id === s.you)?.seat.type ?? null
 
-export function applySnapshot(s: RoomSnapshot): View {
+export function applySnapshot(s: RoomSnapshot, history: Entry[]): View {
   const users = s.users.map(toRow(s.you))
   const me = users.find(u => u.self)
   const tally: Record<string, number> = {}
@@ -74,7 +74,7 @@ export function applySnapshot(s: RoomSnapshot): View {
     users: [...users].sort(byName),
     votesRevealed: s.votesRevealed,
     round: s.round,
-    history: s.history,
+    history,
     currentIssue: s.currentIssue,
     userEstimation: me ? me.estimation : '',
     ownVoteConfirmed: !me || me.voted || !me.estimation,

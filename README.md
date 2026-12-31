@@ -10,7 +10,9 @@ server pushes room updates the other way, over a long-lived SSE stream opened on
 `GET /rooms/{roomId}/events`. Every pushed message carries one complete
 `RoomSnapshot` as its `data` payload, built for the participant receiving it.
 There is one message type, so a client applies whatever arrives and never
-reconstructs state from a sequence. Json example:
+reconstructs state from a sequence. The round history is the one exception: it is not
+on the snapshot, and a client fetches it from `GET /rooms/{roomId}/history` whenever the
+snapshot's `round` is newer than the history it holds. Json example:
 
 ```json
 {
@@ -18,10 +20,6 @@ reconstructs state from a sequence. Json example:
     "currentIssue": "PP-42",
     "votesRevealed": false,
     "round": 3,
-    "history": [
-        {"issue": "PP-40", "outcome": {"type": "Estimate", "value": "8"}},
-        {"issue": "PP-41", "outcome": {"type": "Parked"}}
-    ],
     "users": [
         {
             "id": "9f3820e1-37aa-4602-8994-2ce1da8e1e54",
@@ -47,10 +45,13 @@ the `/role` switch that completes the round, and cleared by `Clear`, `Re-vote` a
 `/next-issue`. While it is set the round is closed and the server discards any vote
 it receives, so a changed mind needs a `Clear` or a `Re-vote` rather than another
 vote. `round` is the room's round number: it starts at 1, only `/next-issue`
-increments it, and `Clear` and `Re-vote` leave it. `history` is the room's recorded
-rounds, oldest first: each entry's `issue` is the one the room left, and its `outcome`
-an `Estimate` with its `value` or `Parked`. Only `/next-issue` appends to it, and the
-room keeps it for its own life.
+increments it, and `Clear` and `Re-vote` leave it. `round` also versions the room's
+history, which `GET /rooms/{roomId}/history` answers as
+`{"round": 3, "entries": [{"issue": "PP-40", "outcome": {"type": "Estimate", "value": "8"}}]}`: the
+room's recorded rounds, oldest first, as they stand while that `round` is open: round 3's answer
+holds the rounds before it. Each entry's `issue` is the one
+the room left, and its `outcome` an `Estimate` with its `value` or `Parked`. Only `/next-issue`
+appends to it, and the room keeps its newest 100 entries for its own life.
 
 **Each snapshot is redacted for its recipient.** A voter's `estimation` is one of five
 tags: `NoEstimation`, `ConfirmedHidden`, `UnconfirmedHidden`, `Confirmed` and
@@ -74,12 +75,13 @@ Available endpoints:
 |`/create-room`                   | POST   | none                  | Creates a room and returns its name, for example `brave-golden-otter`, as plain text. Answers `503` when no free name is found |
 |`/rooms/{roomId}/join`           | POST   | `{"name": "...", "role": "Voter"}` | Resumes the session the cookie already names, renaming it and taking the given role, or mints one with that role and sets a room-scoped session cookie. `role` is `Voter` or `Facilitator`. Answers `204` with no body, and creates the room when its id is absent |
 |`/rooms/{roomId}/events?connectionId={uuid}` | GET | none      | Opens the SSE stream (`text/event-stream`) that pushes a `RoomSnapshot` on every room update, and joins the user to the room. The page mints the id once per page instance. Requires a valid session cookie from a prior `/join`; `401` otherwise, `400` without a connection id |
+|`/rooms/{roomId}/history`        | GET    | none                  | Answers the room's recorded rounds and the `round` they were read at (see Messaging), with `Cache-Control: no-store`. Requires the session cookie |
 |`/rooms/{roomId}/vote`           | POST   | `{"estimation": "..."}` | Casts the user's vote. Requires the session cookie                 |
 |`/rooms/{roomId}/show`           | POST   | none                  | Reveals all votes in the room. Requires the session cookie           |
 |`/rooms/{roomId}/clear`          | POST   | none                  | Clears all votes in the room. Requires the session cookie            |
 |`/rooms/{roomId}/revote`         | POST   | none                  | Starts a new voting round. Requires the session cookie               |
 |`/rooms/{roomId}/edit-issue`     | POST   | `{"issue": "..."}`    | Updates the room's current issue. Requires the session cookie        |
-|`/rooms/{roomId}/next-issue`     | POST   | `{"round": 3, "issue": "...", "outcome": {"type": "Estimate", "value": "8"}}` | Moves the room on: records the outcome, clears every estimate, closes the reveal, replaces the issue and increments the round number, in one snapshot. `round` is the round the page saw open; applied only if it is the room's current one. `outcome` is an `Estimate` with its `value`, `Parked` or `Skip`; the first two append an entry holding the issue being left to `history`, `Skip` records nothing. The server does not check the value against a deck. Requires the session cookie |
+|`/rooms/{roomId}/next-issue`     | POST   | `{"round": 3, "issue": "...", "outcome": {"type": "Estimate", "value": "8"}}` | Moves the room on: records the outcome, clears every estimate, closes the reveal, replaces the issue and increments the round number, in one snapshot. `round` is the round the page saw open; applied only if it is the room's current one. `outcome` is an `Estimate` with its `value`, `Parked` or `Skip`; the first two append an entry holding the issue being left to the room's history, `Skip` records nothing. The server does not check the value against a deck. Requires the session cookie |
 |`/rooms/{roomId}/role`           | POST   | `{"role": "Facilitator"}` | Switches the user's role, dropping any estimate they held; the same role changes nothing. Requires the session cookie |
 |`/rooms/{roomId}/leave?connectionId={uuid}` | POST | none       | Ends the named connection's membership at once instead of after the grace period. Sent by `navigator.sendBeacon` on `pagehide` and by the Leave link |
 
@@ -92,6 +94,9 @@ reaches past those two, and `400` without a connection id. `/join` and `/role` a
 `400` for a missing `role` or any value but `Voter` or `Facilitator`. A `{roomId}`
 that is not three vocabulary words in order answers `404` on every endpoint, before
 any room is consulted.
+
+`/history` answers `200` with the history and `401` without a session, including a valid name
+with no live room.
 
 `GET /{roomId}` serves the same frontend index page, so a room link can be
 shared directly. A room name in mixed case redirects to its lowercase form,

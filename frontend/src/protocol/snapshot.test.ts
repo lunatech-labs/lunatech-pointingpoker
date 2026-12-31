@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { snapshotSchema, strictSnapshotSchema } from './snapshot'
+import { historySchema, snapshotSchema, strictHistorySchema, strictSnapshotSchema } from './snapshot'
 
 const withSeat = (seat: object) => ({
   you: 'a',
   currentIssue: '',
   votesRevealed: false,
   round: 1,
-  history: [] as object[],
   users: [{ id: 'a', name: 'A', seat }]
 })
 const withEstimation = (estimation: object) => withSeat({ type: 'Voter', estimation })
@@ -43,10 +42,10 @@ describe('the snapshot schemas', () => {
   })
 
   it('accept an entry estimated or parked, and refuse one skipped', () => {
-    const withEntry = (outcome: object) => ({ ...base, history: [{ issue: 'PP-1', outcome }] })
+    const withEntry = (outcome: object) => ({ round: 1, entries: [{ issue: 'PP-1', outcome }] })
     const estimated = withEntry({ type: 'Estimate', value: '8' })
-    expect(strictSnapshotSchema.safeParse(estimated).success).toBe(true)
-    expect(strictSnapshotSchema.safeParse(withEntry({ type: 'Parked' })).success).toBe(true)
-    expect(snapshotSchema.safeParse(withEntry({ type: 'Skip' })).success).toBe(false)
+    expect(strictHistorySchema.safeParse(estimated).success).toBe(true)
+    expect(strictHistorySchema.safeParse(withEntry({ type: 'Parked' })).success).toBe(true)
+    expect(historySchema.safeParse(withEntry({ type: 'Skip' })).success).toBe(false)
   })
 })

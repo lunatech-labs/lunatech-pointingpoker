@@ -4,6 +4,7 @@ import {
   command,
   createRoom,
   editIssue,
+  history,
   isSessionRefusal,
   join,
   nextIssue,
@@ -127,5 +128,42 @@ describe('a request', () => {
     fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
     await editIssue('brave-golden-otter', 'PP-1')
     expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('history', () => {
+  const body = { round: 2, entries: [{ issue: 'PP-1', outcome: { type: 'Estimate', value: '8' } }] }
+  const json = (value: unknown, status = 200) =>
+    fetchMock.mockImplementation(async () => Response.json(value, { status }))
+  const pull = () => history('brave-golden-otter', new AbortController().signal)
+  const rejection = (call: () => Promise<unknown>) => call().then(() => 'resolved', r => r)
+
+  it('resolves to a valid answer, read from the room\'s history path', async () => {
+    json(body)
+    expect(await pull()).toEqual(body)
+    expect(new URL(fetchMock.mock.calls[0][0].url).pathname).toBe('/rooms/brave-golden-otter/history')
+  })
+
+  it.each([
+    [401, true],
+    [404, false]
+  ])('rejects a %i, a session refusal: %s', async (status, refusal) => {
+    json({}, status)
+    expect(isSessionRefusal(await rejection(pull))).toBe(refusal)
+  })
+
+  it('rejects a body the schema refuses, as no session refusal', async () => {
+    json({ round: 1 })
+    const reason = await rejection(pull)
+    expect(reason).toBeInstanceOf(Error)
+    expect(isSessionRefusal(reason)).toBe(false)
+  })
+
+  it('aborts with the signal it is given', async () => {
+    fetchMock.mockImplementation(hung)
+    const controller = new AbortController()
+    const settled = rejection(() => history('brave-golden-otter', controller.signal))
+    controller.abort()
+    expect((await settled as DOMException).name).toBe('AbortError')
   })
 })

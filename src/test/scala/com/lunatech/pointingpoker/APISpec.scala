@@ -16,6 +16,7 @@ import com.lunatech.pointingpoker.slug.SlugFixtures.aSlug
 import com.typesafe.config.ConfigFactory
 import org.apache.pekko.http.scaladsl.server.*
 import org.apache.pekko.http.scaladsl.server.Directives.handleRejections
+import com.lunatech.pointingpoker.actors.EncodedHistory
 import com.lunatech.pointingpoker.actors.Room
 import com.lunatech.pointingpoker.actors.RoomManager
 import org.apache.pekko.http.scaladsl.model.headers.`Set-Cookie`
@@ -96,6 +97,10 @@ class APISpec extends AnyWordSpec with must.Matchers with ScalatestRouteTest wit
         Behaviors.same
       case RoomManager.ValidateToken(_, token, replyTo) =>
         if token == validToken then replyTo ! Room.Resolved(UUID.randomUUID(), "Alice")
+        else replyTo ! Room.Unresolved
+        Behaviors.same
+      case RoomManager.PullHistory(_, token, replyTo) =>
+        if token == validToken then replyTo ! EncodedHistory(3, """{"round":3,"entries":[]}""")
         else replyTo ! Room.Unresolved
         Behaviors.same
       case other =>
@@ -512,6 +517,28 @@ class APISpec extends AnyWordSpec with must.Matchers with ScalatestRouteTest wit
         // the upstream response headers.
         header("Cache-Control").map(_.value) mustBe Some("no-cache")
         header("X-Accel-Buffering").map(_.value) mustBe Some("no")
+      }
+
+    "answer a history pull with the room's encoded copy, never cached" in
+      Get(s"/rooms/$roomId/history") ~> addHeader(
+        Cookie("session", validToken.raw)
+      ) ~> apiRoute ~> check {
+        status mustBe StatusCodes.OK
+        mediaType.toString mustBe "application/json"
+        header("Cache-Control").map(_.value) mustBe Some("no-store")
+        responseAs[String] mustBe """{"round":3,"entries":[]}"""
+      }
+
+    "answer 401 for a history pull with no session cookie" in
+      Get(s"/rooms/$roomId/history") ~> apiRoute ~> check {
+        status mustBe StatusCodes.Unauthorized
+      }
+
+    "answer 401 for a history pull with an unresolvable session cookie" in
+      Get(s"/rooms/$roomId/history") ~> addHeader(
+        Cookie("session", Room.SessionToken.mint().raw)
+      ) ~> apiRoute ~> check {
+        status mustBe StatusCodes.Unauthorized
       }
 
     "reject a malformed vote body with 400" in {

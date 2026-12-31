@@ -64,7 +64,8 @@ object Room:
   ) extends Command
   final case class ValidateToken(token: SessionToken, replyTo: ActorRef[TokenResolution])
       extends Command
-  final private[actors] case class GetData(replyTo: ActorRef[DataStatus]) extends Command
+  final case class PullHistory(token: SessionToken, replyTo: ActorRef[HistoryPull]) extends Command
+  final private[actors] case class GetData(replyTo: ActorRef[DataStatus])           extends Command
 
   final case class DataStatus(data: RoomData)
   final case class SessionMinted(userId: UUID, token: SessionToken)
@@ -72,6 +73,8 @@ object Room:
   sealed trait TokenResolution
   final case class Resolved(userId: UUID, name: String) extends TokenResolution
   case object Unresolved                                extends TokenResolution
+
+  type HistoryPull = EncodedHistory | Unresolved.type
 
   case object Applied
   enum Refusal:
@@ -350,7 +353,7 @@ object Room:
     Behaviors.setup[Command] { _ =>
       Behaviors.withTimers[Command] { timers =>
         armIdleTick(timers, stopAfterIdle)
-        receiveBehaviour(roomId, initialData, gracePeriod, stopAfterIdle, timers)
+        receiveBehaviour(roomId, initialData, gracePeriod, stopAfterIdle, timers, None)
       }
     }
 
@@ -359,7 +362,8 @@ object Room:
       data: RoomData,
       gracePeriod: FiniteDuration,
       stopAfterIdle: FiniteDuration,
-      timers: TimerScheduler[Command]
+      timers: TimerScheduler[Command],
+      held: Option[EncodedHistory]
   ): Behavior[Command] =
     Behaviors
       .receive[Command] { (context, message) =>
@@ -375,7 +379,8 @@ object Room:
                 publish(update(data, userId), context),
                 gracePeriod,
                 stopAfterIdle,
-                timers
+                timers,
+                held
               )
             case Left(refusal) =>
               replyTo ! refusal
@@ -404,7 +409,7 @@ object Room:
               // Ended, not parked: a displaced live stream would get heartbeats but no snapshot.
               data.connections.get(userId).flatMap(_.get(connectionId)).foreach(_ ! StreamCompleted)
               val newData = publish(data.connect(userId, name, connectionId, ref), context)
-              receiveBehaviour(roomId, newData, gracePeriod, stopAfterIdle, timers)
+              receiveBehaviour(roomId, newData, gracePeriod, stopAfterIdle, timers, held)
             else
               val reason =
                 if data.sessions.contains(token) then
@@ -420,19 +425,26 @@ object Room:
                 // Taking the name rather than ignoring it is the nearest this app has to a rename.
                 val newData = publish(data.rename(token, session.userId, name, role), context)
                 replyTo ! SessionMinted(session.userId, token)
-                receiveBehaviour(roomId, newData, gracePeriod, stopAfterIdle, timers)
+                receiveBehaviour(roomId, newData, gracePeriod, stopAfterIdle, timers, held)
               case None =>
                 val userId  = UUID.randomUUID()
                 val token   = SessionToken.mint()
                 val newData = data.registerSession(token, userId, name, role)
                 replyTo ! SessionMinted(userId, token)
-                receiveBehaviour(roomId, newData, gracePeriod, stopAfterIdle, timers)
+                receiveBehaviour(roomId, newData, gracePeriod, stopAfterIdle, timers, held)
           case Vote(token, estimation, replyTo) =>
             data.acting(token) match
               case Right(userId) =>
                 val (next, outcome) = data.vote(userId, estimation)
                 replyTo ! outcome
-                receiveBehaviour(roomId, publish(next, context), gracePeriod, stopAfterIdle, timers)
+                receiveBehaviour(
+                  roomId,
+                  publish(next, context),
+                  gracePeriod,
+                  stopAfterIdle,
+                  timers,
+                  held
+                )
               case Left(refusal) =>
                 replyTo ! refusal
                 Behaviors.same
@@ -447,7 +459,14 @@ object Room:
                     RoomState.historyLimit
                   )
                 replyTo ! outcome
-                receiveBehaviour(roomId, publish(next, context), gracePeriod, stopAfterIdle, timers)
+                receiveBehaviour(
+                  roomId,
+                  publish(next, context),
+                  gracePeriod,
+                  stopAfterIdle,
+                  timers,
+                  held
+                )
               case Left(refusal) =>
                 replyTo ! refusal
                 Behaviors.same
@@ -465,10 +484,10 @@ object Room:
             val next = data.disconnect(userId, ref)
             if !next.holdsConnection(userId) && next.isMember(userId) then
               timers.startSingleTimer(key = userId, msg = ConfirmLeave(userId), delay = gracePeriod)
-            receiveBehaviour(roomId, next, gracePeriod, stopAfterIdle, timers)
+            receiveBehaviour(roomId, next, gracePeriod, stopAfterIdle, timers, held)
           case ConfirmLeave(userId) =>
             val newData = publish(data.removeMember(userId), context)
-            receiveBehaviour(roomId, newData, gracePeriod, stopAfterIdle, timers)
+            receiveBehaviour(roomId, newData, gracePeriod, stopAfterIdle, timers, held)
           case Depart(token, connectionId, replyTo) =>
             data.acting(token) match
               case Right(userId) =>
@@ -481,7 +500,7 @@ object Room:
                   .foreach(_ ! StreamCompleted)
                 val next = data.dropConnection(userId, connectionId)
                 if next.holdsConnection(userId) then
-                  receiveBehaviour(roomId, next, gracePeriod, stopAfterIdle, timers)
+                  receiveBehaviour(roomId, next, gracePeriod, stopAfterIdle, timers, held)
                 else
                   // Removing the member cancels the grace timer, so only one path publishes.
                   timers.cancel(userId)
@@ -490,7 +509,8 @@ object Room:
                     publish(next.removeMember(userId), context),
                     gracePeriod,
                     stopAfterIdle,
-                    timers
+                    timers,
+                    held
                   )
                 end if
               case Left(refusal) =>
@@ -506,6 +526,24 @@ object Room:
               case None          => Unresolved
             replyTo ! resolution
             Behaviors.same
+          case PullHistory(token, replyTo) =>
+            // A session is enough, member or not: access to the room is the stream's to grant.
+            if !data.sessions.contains(token) then
+              replyTo ! Unresolved
+              Behaviors.same
+            else
+              val current = held
+                .filter(_.round == data.state.roundNumber)
+                .getOrElse(EncodedHistory.of(data.state.roundNumber, data.state.history.toList))
+              replyTo ! current
+              receiveBehaviour(
+                roomId,
+                data,
+                gracePeriod,
+                stopAfterIdle,
+                timers,
+                Some(current)
+              )
           case GetData(replyTo) =>
             replyTo ! Room.DataStatus(data)
             Behaviors.same
