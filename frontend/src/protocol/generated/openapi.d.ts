@@ -201,7 +201,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** Choice */
-        Choice: components["schemas"]["Estimate1"] | components["schemas"]["Parked1"] | components["schemas"]["Skip"];
+        Choice: components["schemas"]["Estimate"] | components["schemas"]["Parked"] | components["schemas"]["Skip"];
         /** EditIssueRequest */
         EditIssueRequest: {
             issue: string;
@@ -213,15 +213,6 @@ export interface components {
         };
         /** Estimate */
         Estimate: {
-            value: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "Estimate";
-        };
-        /** Estimate */
-        Estimate1: {
             value: string;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -248,7 +239,7 @@ export interface components {
             outcome: components["schemas"]["Choice"];
         };
         /** Outcome */
-        Outcome: components["schemas"]["Estimate"] | components["schemas"]["Parked"];
+        Outcome: components["schemas"]["RecordedEstimate"] | components["schemas"]["RecordedParked"];
         /** Parked */
         Parked: {
             /**
@@ -257,8 +248,17 @@ export interface components {
              */
             type: "Parked";
         };
-        /** Parked */
-        Parked1: {
+        /** RecordedEstimate */
+        RecordedEstimate: {
+            value: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "Estimate";
+        };
+        /** RecordedParked */
+        RecordedParked: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}

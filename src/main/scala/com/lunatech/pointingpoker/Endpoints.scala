@@ -68,9 +68,23 @@ object Endpoints:
   // Documents the history body, which the server sends already encoded.
   private case class History(round: Int, entries: List[Room.Entry])
 
+  // Explicit component names, else tapir renames Choice's to Estimate1 and Parked1.
+  private def recorded(name: Schema.SName) =
+    Schema.SName("Recorded" + name.fullName.split('.').last)
+
+  // Renames the subtypes and the mapping together, after derivation has set the type tags.
+  private def recordedCases(schema: Schema[Room.Outcome]) = schema.schemaType match
+    case cases: SchemaType.SCoproduct[Room.Outcome] @unchecked =>
+      val subtypes = cases.subtypes.map(sub => sub.copy(name = sub.name.map(recorded)))
+      val tags     = cases.discriminator.map(d =>
+        d.copy(mapping = d.mapping.map((tag, ref) => tag -> SchemaType.SRef(recorded(ref.name))))
+      )
+      schema.copy(schemaType = SchemaType.SCoproduct(subtypes, tags)(cases.subtypeSchema))
+    case _ => schema
+
   private val historySchema: Schema[History] =
     given Configuration        = Configuration.default.withDiscriminator("type")
-    given Schema[Room.Outcome] = Schema.derived
+    given Schema[Room.Outcome] = recordedCases(Schema.derived)
     given Schema[Room.Entry]   = Schema.derived
     // tapir leaves a list optional, yet the server always sends the entries.
     Schema.derived[History].modify(_.entries)(_.copy(isOptional = false))

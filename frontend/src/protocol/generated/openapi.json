@@ -584,10 +584,10 @@
         "title" : "Choice",
         "oneOf" : [
           {
-            "$ref" : "#/components/schemas/Estimate1"
+            "$ref" : "#/components/schemas/Estimate"
           },
           {
-            "$ref" : "#/components/schemas/Parked1"
+            "$ref" : "#/components/schemas/Parked"
           },
           {
             "$ref" : "#/components/schemas/Skip"
@@ -596,8 +596,8 @@
         "discriminator" : {
           "propertyName" : "type",
           "mapping" : {
-            "Estimate" : "#/components/schemas/Estimate1",
-            "Parked" : "#/components/schemas/Parked1",
+            "Estimate" : "#/components/schemas/Estimate",
+            "Parked" : "#/components/schemas/Parked",
             "Skip" : "#/components/schemas/Skip"
           }
         }
@@ -632,23 +632,6 @@
         }
       },
       "Estimate" : {
-        "title" : "Estimate",
-        "type" : "object",
-        "required" : [
-          "value",
-          "type"
-        ],
-        "properties" : {
-          "value" : {
-            "type" : "string"
-          },
-          "type" : {
-            "type" : "string",
-            "const" : "Estimate"
-          }
-        }
-      },
-      "Estimate1" : {
         "title" : "Estimate",
         "type" : "object",
         "required" : [
@@ -728,17 +711,17 @@
         "title" : "Outcome",
         "oneOf" : [
           {
-            "$ref" : "#/components/schemas/Estimate"
+            "$ref" : "#/components/schemas/RecordedEstimate"
           },
           {
-            "$ref" : "#/components/schemas/Parked"
+            "$ref" : "#/components/schemas/RecordedParked"
           }
         ],
         "discriminator" : {
           "propertyName" : "type",
           "mapping" : {
-            "Estimate" : "#/components/schemas/Estimate",
-            "Parked" : "#/components/schemas/Parked"
+            "Estimate" : "#/components/schemas/RecordedEstimate",
+            "Parked" : "#/components/schemas/RecordedParked"
           }
         }
       },
@@ -755,8 +738,25 @@
           }
         }
       },
-      "Parked1" : {
-        "title" : "Parked",
+      "RecordedEstimate" : {
+        "title" : "RecordedEstimate",
+        "type" : "object",
+        "required" : [
+          "value",
+          "type"
+        ],
+        "properties" : {
+          "value" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "const" : "Estimate"
+          }
+        }
+      },
+      "RecordedParked" : {
+        "title" : "RecordedParked",
         "type" : "object",
         "required" : [
           "type"
