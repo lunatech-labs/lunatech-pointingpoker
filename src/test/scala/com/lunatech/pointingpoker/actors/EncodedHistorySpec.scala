@@ -1,17 +1,13 @@
 package com.lunatech.pointingpoker.actors
 
-import io.circe.Json
 import io.circe.parser.parse
-import io.circe.syntax.*
 import org.scalatest.matchers.must
 import org.scalatest.wordspec.AnyWordSpec
-
-import com.lunatech.pointingpoker.actors.RoomSnapshot.given
 
 class EncodedHistorySpec extends AnyWordSpec with must.Matchers:
 
   "EncodedHistory.of" should {
-    "carry the round and the entries oldest first, tagged as the snapshot's history" in {
+    "carry the round and the entries oldest first, each outcome tagged by its type" in {
       val entries = List(
         Room.Entry("PP-1", Room.Outcome.Estimate("3")),
         Room.Entry("PP-2", Room.Outcome.Parked)
@@ -20,8 +16,10 @@ class EncodedHistorySpec extends AnyWordSpec with must.Matchers:
       val encoded = EncodedHistory.of(3, entries)
 
       encoded.round mustBe 3
-      parse(encoded.json) mustBe Right(
-        Json.obj("round" -> 3.asJson, "entries" -> entries.asJson)
+      parse(encoded.json) mustBe parse(
+        """{"round":3,"entries":[""" +
+          """{"issue":"PP-1","outcome":{"type":"Estimate","value":"3"}},""" +
+          """{"issue":"PP-2","outcome":{"type":"Parked"}}]}"""
       )
     }
 

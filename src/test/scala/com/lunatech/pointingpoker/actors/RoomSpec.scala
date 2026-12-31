@@ -132,10 +132,10 @@ class RoomSpec extends AnyWordSpec with must.Matchers with BeforeAndAfterAll:
 
     "record the outcome with the issue being left" in {
       import Room.Outcome.{Estimate, Parked}
-      val (user, userProbe) = createUser(UUID.randomUUID(), "user1", true, "8")
-      val dataProbe         = testKit.createTestProbe[Room.DataStatus]()
-      val inbox             = testKit.createTestProbe[Room.NextIssueResult]()
-      val (_, roomRef)      = createRoom(aSlug(), withUsers(user).withIssue("PP-1").withRevealed())
+      val (user, _)    = createUser(UUID.randomUUID(), "user1", true, "8")
+      val dataProbe    = testKit.createTestProbe[Room.DataStatus]()
+      val inbox        = testKit.createTestProbe[Room.NextIssueResult]()
+      val (_, roomRef) = createRoom(aSlug(), withUsers(user).withIssue("PP-1").withRevealed())
 
       roomRef ! Room.NextIssue(user.token, 1, "PP-2", Some(Estimate("8")), inbox.ref)
       roomRef ! Room.NextIssue(user.token, 2, "PP-3", Some(Parked), inbox.ref)
