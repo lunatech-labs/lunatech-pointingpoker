@@ -1,7 +1,7 @@
 import './room-page.css'
 import { type FocusEvent, type ReactNode, useRef } from 'react'
 import * as api from '../protocol/api'
-import type { Role, RoomSnapshot } from '../protocol/snapshot'
+import type { Entry, Role, RoomSnapshot } from '../protocol/snapshot'
 import { applySnapshot } from '../room/view'
 import { preselected } from '../room/nextIssue'
 import { RoomHeader } from './RoomHeader'
@@ -18,6 +18,8 @@ import { RoundHistory } from './RoundHistory'
 type Props = {
   roomId: string
   snapshot: RoomSnapshot
+  // The held history, which the page shows instead of the snapshot's.
+  history: Entry[]
   copied: boolean
   onCopied: () => void
   onLeave: () => void
@@ -45,8 +47,9 @@ function keepClearOfSheet(event: FocusEvent<HTMLDivElement>): void {
 }
 
 export function RoomPage(props: Props) {
-  const { roomId, snapshot, copied, onCopied, onLeave, onRefused, onSwitched, banners } = props
-  const view = applySnapshot(snapshot)
+  const { roomId, snapshot, history, copied, onCopied, onLeave, onRefused, onSwitched, banners } =
+    props
+  const view = applySnapshot(snapshot, history)
 
   const report = (reason: unknown) => (api.isSessionRefusal(reason) ? onRefused() : log(reason))
   const run = (promise: Promise<void>) => promise.catch(report)

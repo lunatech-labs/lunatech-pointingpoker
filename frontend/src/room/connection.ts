@@ -1,7 +1,18 @@
-import { REQUEST_TIMEOUT_MS, type JoinOutcome } from '../protocol/api'
-import { snapshotSchema, type Role, type RoomSnapshot } from '../protocol/snapshot'
+import { isSessionRefusal, REQUEST_TIMEOUT_MS, type JoinOutcome } from '../protocol/api'
+import {
+  snapshotSchema,
+  type HistoryAnswer,
+  type Role,
+  type RoomSnapshot
+} from '../protocol/snapshot'
 
-export type RoomStore = { lost: boolean; fatal: boolean; snapshot: RoomSnapshot | null }
+// history is the held history, pulled apart from the snapshot; round 0 until the first pull.
+export type RoomStore = {
+  lost: boolean
+  fatal: boolean
+  snapshot: RoomSnapshot | null
+  history: HistoryAnswer
+}
 
 // The slice of EventSource this module uses, so a test can hand it a fake.
 export type Stream = {
@@ -18,6 +29,7 @@ export type ConnectionDeps = {
   openStream: (url: string) => Stream
   sendBeacon: (url: string) => void
   fetchPage: (url: string, init: RequestInit) => Promise<Response>
+  pullHistory: (roomId: string, signal: AbortSignal) => Promise<HistoryAnswer>
   // The page's window in the browser; the page listeners live here, not in main.tsx.
   events: EventTarget
   location: Pick<Location, 'assign' | 'reload' | 'replace'>
@@ -44,7 +56,12 @@ export const STALE_MS = 35_000
 export const TICK_MS = 5_000
 // Longer than a tick, so a slow link can still answer; a fetch hung on a proxy is abandoned.
 export const FETCH_TIMEOUT_MS = REQUEST_TIMEOUT_MS
-const initial: RoomStore = { lost: false, fatal: false, snapshot: null }
+const initial: RoomStore = {
+  lost: false,
+  fatal: false,
+  snapshot: null,
+  history: { round: 0, entries: [] }
+}
 
 // The whole watchdog: a closed stream is never reopened but checked, and a silent one is reopened.
 export function decide(
@@ -55,6 +72,11 @@ export function decide(
 ): 'fetch' | 'reopen' | 'nothing' {
   if (readyState === CLOSED) return fetching ? 'nothing' : 'fetch'
   return now - heardAt >= STALE_MS ? 'reopen' : 'nothing'
+}
+
+// Behind and idle; an answer newer than the latest snapshot is held and pulls no more.
+export function shouldPull(latestRound: number, heldRound: number, inFlight: boolean): boolean {
+  return !inFlight && latestRound > heldRound
 }
 
 // Null for a frame that is not JSON or fails the schema, which the page treats alike.
@@ -79,6 +101,8 @@ export function createConnection(deps: ConnectionDeps): Connection {
   let heardAt = 0
   let tick: ReturnType<typeof setInterval> | undefined
   let fetching: AbortController | null = null
+  // The history pull's own handle, never fetching, which means a page check.
+  let pulling: AbortController | null = null
   const listeners = new Set<() => void>()
 
   // The same object between updates, since useSyncExternalStore re-renders on every new one.
@@ -103,6 +127,7 @@ export function createConnection(deps: ConnectionDeps): Connection {
     stopped = true
     clearInterval(tick)
     fetching?.abort()
+    pulling?.abort()
     closeStream()
   }
 
@@ -127,6 +152,7 @@ export function createConnection(deps: ConnectionDeps): Connection {
         return
       }
       update({ snapshot: parsed, lost: false })
+      maybePull(id)
     }
     // CLOSED means an error answer the browser will not retry; the next tick checks the app.
     opened.onerror = event => {
@@ -160,9 +186,44 @@ export function createConnection(deps: ConnectionDeps): Connection {
     }
   }
 
+  // Reuses check(); one already running (by either caller) answers for this too. If it fails,
+  // only a fresh snapshot or another refusal retries, since this stream may never go stale.
+  const refuse = () => {
+    if (stopped || roomId === null) return
+    update({ lost: true })
+    if (fetching === null) void check(roomId)
+  }
+
+  const maybePull = (id: string) => {
+    const latest = store.snapshot?.round ?? 0
+    if (!stopped && shouldPull(latest, store.history.round, pulling !== null)) void pull(id)
+  }
+
+  // A 401 takes the refused path; any other failure waits for the next tick to retry.
+  const pull = async (id: string) => {
+    const controller = new AbortController()
+    pulling = controller
+    const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+    let answer: HistoryAnswer
+    try {
+      answer = await deps.pullHistory(id, controller.signal)
+    } catch (reason) {
+      if (isSessionRefusal(reason)) refuse()
+      else if (!stopped) console.error('History pull failed:', reason)
+      return
+    } finally {
+      clearTimeout(timeout)
+      pulling = null
+    }
+    if (stopped) return
+    update({ history: answer })
+    maybePull(id)
+  }
+
   // Same connection id, so the server replaces the old stream, and a Join lands for each reopen.
   const watch = (id: string) => {
     const decision = decide(stream!.readyState, heardAt, Date.now(), fetching !== null)
+    maybePull(id)
     if (decision === 'fetch') void check(id)
     if (decision !== 'reopen') return
     closeStream()
@@ -221,12 +282,6 @@ export function createConnection(deps: ConnectionDeps): Connection {
       deps.location.assign('/')
     },
 
-    // Reuses check(); one already running (by either caller) answers for this too. If it fails,
-    // only a fresh snapshot or another refusal retries, since this stream may never go stale.
-    refused() {
-      if (stopped || roomId === null) return
-      update({ lost: true })
-      if (fetching === null) void check(roomId)
-    }
+    refused: refuse
   }
 }

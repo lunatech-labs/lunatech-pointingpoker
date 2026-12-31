@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Estimation, Participant, RoomSnapshot } from '../protocol/snapshot'
+import type { Entry, Estimation, Participant, RoomSnapshot } from '../protocol/snapshot'
 import { applySnapshot } from './view'
 
 const none: Estimation = { type: 'NoEstimation' }
@@ -27,15 +27,14 @@ const snap = (users: RoomSnapshot['users'], extra: Partial<RoomSnapshot> = {}): 
 })
 describe('applySnapshot', () => {
   it('carries the room\'s round number', () => {
-    expect(applySnapshot(snap([row('a', none)], { round: 3 })).round).toBe(3)
+    expect(applySnapshot(snap([row('a', none)], { round: 3 }), []).round).toBe(3)
   })
 
-  it('carries the room\'s history, oldest first', () => {
-    const history: RoomSnapshot['history'] = [
-      { issue: 'PP-1', outcome: { type: 'Estimate', value: '8' } },
-      { issue: '', outcome: { type: 'Parked' } }
-    ]
-    expect(applySnapshot(snap([row('a', none)], { history })).history).toEqual(history)
+  it('takes the history it is given, not the snapshot\'s', () => {
+    const e1: Entry = { issue: 'PP-1', outcome: { type: 'Estimate', value: '8' } }
+    const e2: Entry = { issue: '', outcome: { type: 'Parked' } }
+    const s = snap([row('a', none)], { history: [{ issue: 'PP-0', outcome: { type: 'Parked' } }] })
+    expect(applySnapshot(s, [e1, e2]).history).toEqual([e1, e2])
   })
 
   it('reads each estimation tag into the row the table renders', () => {
@@ -46,7 +45,7 @@ describe('applySnapshot', () => {
       row('d', confirmed('5')),
       row('e', unconfirmed('8'))
     ])
-    expect(applySnapshot(s).users.map(u => [u.voted, u.hasEstimation, u.estimation])).toEqual([
+    expect(applySnapshot(s, []).users.map(u => [u.voted, u.hasEstimation, u.estimation])).toEqual([
       [false, false, ''],
       [true, true, ''],
       [false, true, ''],
@@ -60,24 +59,24 @@ describe('applySnapshot', () => {
       [row('a', confirmed('5')), row('b', unconfirmed('8')), row('c', confirmed('8')), row('d', none)],
       { votesRevealed: true }
     )
-    expect(applySnapshot(s).votesSummary).toEqual([
+    expect(applySnapshot(s, []).votesSummary).toEqual([
       ['8', 2],
       ['5', 1]
     ])
   })
 
   it("reads the reader's own estimation and whether it is confirmed", () => {
-    const own = (e: Estimation) => applySnapshot(snap([row('a', e)]))
+    const own = (e: Estimation) => applySnapshot(snap([row('a', e)]), [])
     expect(own(confirmed('5'))).toMatchObject({ userEstimation: '5', ownVoteConfirmed: true })
     expect(own(unconfirmed('5'))).toMatchObject({ userEstimation: '5', ownVoteConfirmed: false })
     expect(own(none)).toMatchObject({ userEstimation: '', ownVoteConfirmed: true })
-    const absent = applySnapshot(snap([row('b', confirmed('5'))]))
+    const absent = applySnapshot(snap([row('b', confirmed('5'))]), [])
     expect(absent).toMatchObject({ userEstimation: '', ownVoteConfirmed: true })
   })
 
   it("gives a facilitator's row no estimation, so the tally leaves them out", () => {
     const s = snap([facilitator('a'), row('b', confirmed('5'))], { votesRevealed: true })
-    const view = applySnapshot(s)
+    const view = applySnapshot(s, [])
     expect(view.users.map(u => [u.voted, u.hasEstimation, u.estimation])).toEqual([
       [false, false, ''],
       [true, true, '5']
@@ -88,21 +87,21 @@ describe('applySnapshot', () => {
 
   it("marks a facilitator's row, and only theirs", () => {
     const s = snap([facilitator('a'), row('b', confirmed('5')), row('c', none)])
-    expect(applySnapshot(s).users.map(u => u.facilitator)).toEqual([true, false, false])
+    expect(applySnapshot(s, []).users.map(u => u.facilitator)).toEqual([true, false, false])
   })
 
   it("marks the reader's own row", () => {
     const s = snap([row('a', none), row('b', none)])
-    expect(applySnapshot(s).users.map(u => [u.id, u.self])).toEqual([
+    expect(applySnapshot(s, []).users.map(u => [u.id, u.self])).toEqual([
       ['a', true],
       ['b', false]
     ])
   })
 
   it("reads the reader's own role from their seat", () => {
-    expect(applySnapshot(snap([facilitator('a'), row('b', none)])).ownRole).toBe('Facilitator')
-    expect(applySnapshot(snap([row('a', none), facilitator('b')])).ownRole).toBe('Voter')
-    expect(applySnapshot(snap([facilitator('b')])).ownRole).toBeNull()
+    expect(applySnapshot(snap([facilitator('a'), row('b', none)]), []).ownRole).toBe('Facilitator')
+    expect(applySnapshot(snap([row('a', none), facilitator('b')]), []).ownRole).toBe('Voter')
+    expect(applySnapshot(snap([facilitator('b')]), []).ownRole).toBeNull()
   })
 
   // Each pair is fed in the wrong order, so a missing sort fails every case.
@@ -113,7 +112,7 @@ describe('applySnapshot', () => {
       seat: { type: 'Voter', estimation: none }
     })
     const order = (...users: RoomSnapshot['users']) =>
-      applySnapshot(snap(users)).users.map(u => u.name)
+      applySnapshot(snap(users), []).users.map(u => u.name)
 
     it('puts a lowercase name among its letter, not after every capital', () => {
       expect(order(named('a', 'Bob'), named('b', 'alice'))).toEqual(['alice', 'Bob'])
@@ -129,7 +128,7 @@ describe('applySnapshot', () => {
 
     it('breaks a tie on name by user id', () => {
       const s = snap([named('b', 'Sam'), named('a', 'Sam')])
-      expect(applySnapshot(s).users.map(u => u.id)).toEqual(['a', 'b'])
+      expect(applySnapshot(s, []).users.map(u => u.id)).toEqual(['a', 'b'])
     })
 
     it('ignores leading spaces, and shows the name as typed', () => {

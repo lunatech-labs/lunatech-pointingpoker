@@ -168,6 +168,7 @@ export function App({ connection }: { connection: Connection }) {
     <RoomPage
       roomId={pathRoom}
       snapshot={room.snapshot}
+      history={room.history.entries}
       copied={copied}
       onCopied={onCopied}
       onLeave={doLeave}

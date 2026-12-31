@@ -1,7 +1,7 @@
 import createClient from 'openapi-fetch'
 import type { paths } from './generated/openapi'
 import type { Choice } from '../room/nextIssue'
-import type { Role } from './snapshot'
+import { historySchema, type HistoryAnswer, type Role } from './snapshot'
 
 const client = createClient<paths>()
 
@@ -59,6 +59,16 @@ export async function join(roomId: string, name: string, role: Role): Promise<Jo
   if (response.status === 404) return 'not-a-room'
   if (!response.ok) throw refused('join', response)
   return 'joined'
+}
+
+// Not timed: the connection owns the signal, so leaving and its timeout abort the same pull.
+export async function history(roomId: string, signal: AbortSignal): Promise<HistoryAnswer> {
+  const { data, response } = await client.GET('/rooms/{roomId}/history', {
+    params: { path: { roomId } },
+    signal
+  })
+  if (!response.ok) throw refused('history', response)
+  return historySchema.parse(data)
 }
 
 export type Command = 'show' | 'clear' | 'revote'
