@@ -532,6 +532,30 @@ describe('createConnection', () => {
       expect(fetchPage).toHaveBeenCalledWith('/r', expect.objectContaining({ redirect: 'manual' }))
     })
 
+    it('pulls again and re-refuses on a later tick after a 401', async () => {
+      pullHistory.mockRejectedValue(new ApiError('history', 401))
+      opened()
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      expect(pullHistory).toHaveBeenCalledTimes(2)
+      expect(fetchPage).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps a pull in flight across a stream reopen', async () => {
+      const signals: AbortSignal[] = []
+      pullHistory.mockRejectedValue(new TypeError('Failed to fetch'))
+      opened()
+      // The tick at 30 s starts a pull that hangs; the one at 35 s reopens, before its 10 s timeout.
+      await vi.advanceTimersByTimeAsync(30_000 - 1)
+      pullHistory.mockImplementation((_id, signal) => {
+        signals.push(signal)
+        return new Promise(() => {})
+      })
+      await vi.advanceTimersByTimeAsync(STALE_MS - 30_000 + 1)
+      expect(streams).toHaveLength(2)
+      expect(signals).toHaveLength(1)
+      expect(signals[0].aborted).toBe(false)
+    })
+
     it('never takes a 404 or a bad body to the refused path', async () => {
       pullHistory
         .mockRejectedValueOnce(new ApiError('history', 404))
