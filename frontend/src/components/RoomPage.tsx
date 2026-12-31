@@ -18,7 +18,7 @@ import { RoundHistory } from './RoundHistory'
 type Props = {
   roomId: string
   snapshot: RoomSnapshot
-  // The held history, which the page shows instead of the snapshot's.
+  // The held history, pulled apart from the snapshot.
   history: Entry[]
   copied: boolean
   onCopied: () => void

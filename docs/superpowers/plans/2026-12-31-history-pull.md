@@ -39,7 +39,7 @@ Choices the spec left to the plan, each with the simpler alternative it was weig
 2. **A `200` whose body fails the schema, or a `404` from an old instance during a rolling deploy:** both are failures retried at the next tick and must never reach `refused()`. A reload loop here would hit every page during a deploy. Pinned in Task 2.
 3. **A session that is no longer a member:** it still pulls, since access is the stream's. Pinned in Task 1's room cases.
 4. **An answer newer than the latest snapshot:** it is held and triggers no further pull. Pinned by the predicate table in Task 2.
-5. **A snapshot carrying an unknown `history` field from an old server:** the lenient schema drops it (the existing "drop an unknown key when lenient" case), and the page shows the held history, not the snapshot's. Pinned by Task 2's view case "takes the history it is given, not the snapshot's".
+5. **A snapshot carrying an unknown `history` field from an old server:** the lenient schema drops it (the existing "drop an unknown key when lenient" case), and the page shows the held history, not the snapshot's. Pinned by Task 2's view case "takes the history it is given, not the snapshot's", renamed "takes the history it is given" in Task 3, once the snapshot type has no `history` for the page to read.
 
 ---
 
@@ -76,7 +76,7 @@ Choices the spec left to the plan, each with the simpler alternative it was weig
   - "answer the new round after Next issue": a first pull at round 1 holds a copy. An accepted `Room.NextIssue(token, 1, "PP-2", Some(Outcome.Parked), _)` then makes the next pull answer round 2 with the new entry.
   - "answer the new round with the same entries after a Skip": a first pull at round 1 holds a copy. Then `outcome = None` gives round 2 and the old entries.
   - "answer a session that is no longer a member": after `Room.Depart` and the member's removal, the same token still gets an `EncodedHistory`.
-  - "answer Unresolved for an unknown token".
+  - "answer a pull with an unknown token as Unresolved".
 - [ ] **Step 3: Write the failing manager cases** in `RoomManagerSpec`, mirroring the two `ValidateToken` cases:
   - "pass PullHistory through to an existing room"
   - "answer PullHistory against an unknown room as Unresolved instead of creating it", which asserts that no child is spawned, as its `ValidateToken` twin does. This is the spec's "401 … for a room that does not exist; and after that last pull no room exists" case. `APISpec`'s manager is a stub, so it cannot test it.
