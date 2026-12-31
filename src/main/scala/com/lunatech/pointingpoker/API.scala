@@ -8,6 +8,7 @@ import org.apache.pekko.http.scaladsl.settings.ServerSettings
 import org.apache.pekko.actor.typed.scaladsl.AskPattern.*
 import org.apache.pekko.actor.typed.scaladsl.adapter.*
 import org.apache.pekko.util.Timeout
+import com.lunatech.pointingpoker.actors.EncodedHistory
 import com.lunatech.pointingpoker.actors.Room
 import com.lunatech.pointingpoker.actors.RoomManager
 import com.lunatech.pointingpoker.sse.SSE
@@ -123,6 +124,20 @@ class API(
               case Room.Unresolved =>
                 log.debug("Session token did not resolve for room {}", roomId)
                 Left(())
+            }
+    },
+    Endpoints.history.serverLogic[Future] { (roomId, rawCookie) =>
+      resolveToken(rawCookie) match
+        case None        => Future.successful(Left(()))
+        case Some(token) =>
+          roomManager
+            .ask[Room.HistoryPull](RoomManager.PullHistory(roomId, token, _))
+            .andThen { case Failure(reason) =>
+              log.error("Error while pulling history for room {}: {}", roomId, reason)
+            }
+            .map {
+              case EncodedHistory(_, json) => Right(json)
+              case Room.Unresolved         => Left(())
             }
     },
     Endpoints.vote.serverLogic[Future] { (roomId, rawCookie, request) =>

@@ -162,6 +162,52 @@
         }
       }
     },
+    "/rooms/{roomId}/history" : {
+      "get" : {
+        "operationId" : "getRoomsRoomidHistory",
+        "parameters" : [
+          {
+            "name" : "roomId",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          },
+          {
+            "name" : "session",
+            "in" : "cookie",
+            "required" : false,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "",
+            "headers" : {
+              "Cache-Control" : {
+                "required" : true,
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/History"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : ""
+          }
+        }
+      }
+    },
     "/rooms/{roomId}/vote" : {
       "post" : {
         "operationId" : "postRoomsRoomidVote",
@@ -538,10 +584,10 @@
         "title" : "Choice",
         "oneOf" : [
           {
-            "$ref" : "#/components/schemas/Estimate"
+            "$ref" : "#/components/schemas/Estimate1"
           },
           {
-            "$ref" : "#/components/schemas/Parked"
+            "$ref" : "#/components/schemas/Parked1"
           },
           {
             "$ref" : "#/components/schemas/Skip"
@@ -550,8 +596,8 @@
         "discriminator" : {
           "propertyName" : "type",
           "mapping" : {
-            "Estimate" : "#/components/schemas/Estimate",
-            "Parked" : "#/components/schemas/Parked",
+            "Estimate" : "#/components/schemas/Estimate1",
+            "Parked" : "#/components/schemas/Parked1",
             "Skip" : "#/components/schemas/Skip"
           }
         }
@@ -569,6 +615,22 @@
           }
         }
       },
+      "Entry" : {
+        "title" : "Entry",
+        "type" : "object",
+        "required" : [
+          "issue",
+          "outcome"
+        ],
+        "properties" : {
+          "issue" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "$ref" : "#/components/schemas/Outcome"
+          }
+        }
+      },
       "Estimate" : {
         "title" : "Estimate",
         "type" : "object",
@@ -583,6 +645,42 @@
           "type" : {
             "type" : "string",
             "const" : "Estimate"
+          }
+        }
+      },
+      "Estimate1" : {
+        "title" : "Estimate",
+        "type" : "object",
+        "required" : [
+          "value",
+          "type"
+        ],
+        "properties" : {
+          "value" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "const" : "Estimate"
+          }
+        }
+      },
+      "History" : {
+        "title" : "History",
+        "type" : "object",
+        "required" : [
+          "round"
+        ],
+        "properties" : {
+          "round" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Entry"
+            }
           }
         }
       },
@@ -625,7 +723,38 @@
           }
         }
       },
+      "Outcome" : {
+        "title" : "Outcome",
+        "oneOf" : [
+          {
+            "$ref" : "#/components/schemas/Estimate"
+          },
+          {
+            "$ref" : "#/components/schemas/Parked"
+          }
+        ],
+        "discriminator" : {
+          "propertyName" : "type",
+          "mapping" : {
+            "Estimate" : "#/components/schemas/Estimate",
+            "Parked" : "#/components/schemas/Parked"
+          }
+        }
+      },
       "Parked" : {
+        "title" : "Parked",
+        "type" : "object",
+        "required" : [
+          "type"
+        ],
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "const" : "Parked"
+          }
+        }
+      },
+      "Parked1" : {
         "title" : "Parked",
         "type" : "object",
         "required" : [

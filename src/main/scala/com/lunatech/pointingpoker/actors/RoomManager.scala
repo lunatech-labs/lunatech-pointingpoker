@@ -84,6 +84,11 @@ object RoomManager:
       token: Room.SessionToken,
       replyTo: ActorRef[Room.TokenResolution]
   ) extends Command
+  case class PullHistory(
+      roomId: Slug,
+      token: Room.SessionToken,
+      replyTo: ActorRef[Room.HistoryPull]
+  ) extends Command
 
   sealed trait Response
   case class RoomId(value: Slug) extends Response
@@ -156,6 +161,11 @@ object RoomManager:
           case ValidateToken(roomId, token, replyTo) =>
             data.rooms.get(roomId) match
               case Some(room) => room ! Room.ValidateToken(token, replyTo)
+              case None       => replyTo ! Room.Unresolved
+            Behaviors.same
+          case PullHistory(roomId, token, replyTo) =>
+            data.rooms.get(roomId) match
+              case Some(room) => room ! Room.PullHistory(token, replyTo)
               case None       => replyTo ! Room.Unresolved
             Behaviors.same
           case Vote(roomId, token, estimation, replyTo) =>

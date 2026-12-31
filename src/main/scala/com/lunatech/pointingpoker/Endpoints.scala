@@ -5,6 +5,7 @@ import com.lunatech.pointingpoker.slug.Slug
 import sttp.capabilities.pekko.PekkoStreams
 import sttp.model.StatusCode
 import sttp.tapir.*
+import sttp.tapir.generic.Configuration
 import sttp.tapir.json.circe.*
 import sttp.tapir.server.pekkohttp.PekkoServerSentEvents
 import java.nio.charset.StandardCharsets
@@ -64,6 +65,26 @@ object Endpoints:
     .out(header("X-Accel-Buffering", "no"))
     .errorOut(statusCode(StatusCode.Unauthorized))
 
+  // Documents the history body, which the server sends already encoded.
+  private case class History(round: Int, entries: List[Room.Entry])
+
+  private val historySchema: Schema[History] =
+    given Configuration        = Configuration.default.withDiscriminator("type")
+    given Schema[Room.Outcome] = Schema.derived
+    given Schema[Room.Entry]   = Schema.derived
+    Schema.derived
+
+  private val historyBody = stringBodyUtf8AnyFormat(
+    Codec.string.format(CodecFormat.Json()).schema(historySchema.as[String])
+  )
+
+  val history = endpoint.get
+    .in(roomPath / "history")
+    .in(sessionIn)
+    .out(historyBody)
+    .out(header("Cache-Control", "no-store"))
+    .errorOut(statusCode(StatusCode.Unauthorized))
+
   // Exhaustive, and the build makes a missed case fatal: every refusal has exactly one status.
   private def status(
       refusal: Room.Refusal | Room.VoteRefusal | Room.NextIssueRefusal
@@ -121,5 +142,18 @@ object Endpoints:
     .errorOut(commandErrors)
 
   val all: List[AnyEndpoint] =
-    List(createRoom, join, events, vote, show, clear, revote, editIssue, nextIssue, role, leave)
+    List(
+      createRoom,
+      join,
+      events,
+      history,
+      vote,
+      show,
+      clear,
+      revote,
+      editIssue,
+      nextIssue,
+      role,
+      leave
+    )
 end Endpoints

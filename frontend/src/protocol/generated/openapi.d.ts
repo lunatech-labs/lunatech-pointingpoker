@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/{roomId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRoomsRoomidHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms/{roomId}/vote": {
         parameters: {
             query?: never;
@@ -185,10 +201,15 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** Choice */
-        Choice: components["schemas"]["Estimate"] | components["schemas"]["Parked"] | components["schemas"]["Skip"];
+        Choice: components["schemas"]["Estimate1"] | components["schemas"]["Parked1"] | components["schemas"]["Skip"];
         /** EditIssueRequest */
         EditIssueRequest: {
             issue: string;
+        };
+        /** Entry */
+        Entry: {
+            issue: string;
+            outcome: components["schemas"]["Outcome"];
         };
         /** Estimate */
         Estimate: {
@@ -198,6 +219,21 @@ export interface components {
              * @enum {string}
              */
             type: "Estimate";
+        };
+        /** Estimate */
+        Estimate1: {
+            value: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "Estimate";
+        };
+        /** History */
+        History: {
+            /** Format: int32 */
+            round: number;
+            entries?: components["schemas"]["Entry"][];
         };
         /** JoinRequest */
         JoinRequest: {
@@ -211,8 +247,18 @@ export interface components {
             issue: string;
             outcome: components["schemas"]["Choice"];
         };
+        /** Outcome */
+        Outcome: components["schemas"]["Estimate"] | components["schemas"]["Parked"];
         /** Parked */
         Parked: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "Parked";
+        };
+        /** Parked */
+        Parked1: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -343,6 +389,36 @@ export interface operations {
                 };
                 content: {
                     "text/plain": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getRoomsRoomidHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: {
+                session?: string;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["History"];
                 };
             };
             401: {

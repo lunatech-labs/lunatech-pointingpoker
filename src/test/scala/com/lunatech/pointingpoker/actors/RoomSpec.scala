@@ -734,6 +734,90 @@ class RoomSpec extends AnyWordSpec with must.Matchers with BeforeAndAfterAll:
       resultProbe.expectMessage(Room.Unresolved)
     }
 
+    "answer a pull with the room's round and history" in {
+      val (user, _)    = createUser(UUID.randomUUID(), "user1", false, "")
+      val e1           = Room.Entry("PP-1", Room.Outcome.Estimate("3"))
+      val e2           = Room.Entry("PP-2", Room.Outcome.Parked)
+      val pullProbe    = testKit.createTestProbe[Room.HistoryPull]()
+      val (_, roomRef) =
+        createRoom(aSlug(), withUsers(user).withRoundNumber(3).withHistory(e1, e2))
+
+      roomRef ! Room.PullHistory(user.token, pullProbe.ref)
+
+      pullProbe.expectMessage(EncodedHistory.of(3, List(e1, e2)))
+    }
+
+    "encode one copy per round" in {
+      val (user, _)    = createUser(UUID.randomUUID(), "user1", false, "")
+      val pullProbe    = testKit.createTestProbe[Room.HistoryPull]()
+      val (_, roomRef) = createRoom(aSlug(), withUsers(user))
+
+      roomRef ! Room.PullHistory(user.token, pullProbe.ref)
+      val first = pullProbe.expectMessageType[EncodedHistory]
+      roomRef ! Room.PullHistory(user.token, pullProbe.ref)
+      val second = pullProbe.expectMessageType[EncodedHistory]
+
+      (first.json eq second.json) mustBe true
+    }
+
+    "answer the new round after Next issue" in {
+      val (user, _)    = createUser(UUID.randomUUID(), "user1", false, "")
+      val pullProbe    = testKit.createTestProbe[Room.HistoryPull]()
+      val resultProbe  = testKit.createTestProbe[Room.NextIssueResult]()
+      val (_, roomRef) = createRoom(aSlug(), withUsers(user).withIssue("PP-1"))
+
+      roomRef ! Room.PullHistory(user.token, pullProbe.ref)
+      pullProbe.expectMessage(EncodedHistory.of(1, Nil))
+      roomRef ! Room.NextIssue(user.token, 1, "PP-2", Some(Room.Outcome.Parked), resultProbe.ref)
+      resultProbe.expectMessage(Room.Applied)
+      roomRef ! Room.PullHistory(user.token, pullProbe.ref)
+
+      pullProbe.expectMessage(
+        EncodedHistory.of(2, List(Room.Entry("PP-1", Room.Outcome.Parked)))
+      )
+    }
+
+    "answer the new round with the same entries after a Skip" in {
+      val (user, _)    = createUser(UUID.randomUUID(), "user1", false, "")
+      val entry        = Room.Entry("PP-0", Room.Outcome.Parked)
+      val pullProbe    = testKit.createTestProbe[Room.HistoryPull]()
+      val resultProbe  = testKit.createTestProbe[Room.NextIssueResult]()
+      val (_, roomRef) = createRoom(aSlug(), withUsers(user).withHistory(entry))
+
+      roomRef ! Room.PullHistory(user.token, pullProbe.ref)
+      pullProbe.expectMessage(EncodedHistory.of(1, List(entry)))
+      roomRef ! Room.NextIssue(user.token, 1, "PP-2", None, resultProbe.ref)
+      resultProbe.expectMessage(Room.Applied)
+      roomRef ! Room.PullHistory(user.token, pullProbe.ref)
+
+      pullProbe.expectMessage(EncodedHistory.of(2, List(entry)))
+    }
+
+    "answer a session that is no longer a member" in {
+      val (user, _)    = createUser(UUID.randomUUID(), "user1", false, "")
+      val pullProbe    = testKit.createTestProbe[Room.HistoryPull]()
+      val departProbe  = testKit.createTestProbe[Room.CommandResult]()
+      val dataProbe    = testKit.createTestProbe[Room.DataStatus]()
+      val (_, roomRef) = createRoom(aSlug(), withUsers(user))
+
+      roomRef ! Room.Depart(user.token, user.connectionId, departProbe.ref)
+      departProbe.expectMessage(Room.Applied)
+      roomRef ! Room.GetData(dataProbe.ref)
+      dataProbe.expectMessageType[Room.DataStatus].data.members mustBe empty
+      roomRef ! Room.PullHistory(user.token, pullProbe.ref)
+
+      pullProbe.expectMessage(EncodedHistory.of(1, Nil))
+    }
+
+    "answer a pull with an unknown token as Unresolved" in {
+      val pullProbe    = testKit.createTestProbe[Room.HistoryPull]()
+      val (_, roomRef) = createRoom(aSlug(), RoomData.empty)
+
+      roomRef ! Room.PullHistory(Room.SessionToken.mint(), pullProbe.ref)
+
+      pullProbe.expectMessage(Room.Unresolved)
+    }
+
     "keep the session once Join promotes it to a member" in {
       val sessionProbe = testKit.createTestProbe[Room.SessionMinted]()
       val dataProbe    = testKit.createTestProbe[Room.DataStatus]()
