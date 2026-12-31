@@ -12,7 +12,6 @@ final case class RoomSnapshot(
     currentIssue: String,
     votesRevealed: Boolean,
     round: Int,
-    history: List[Room.Entry],
     users: List[RoomSnapshot.Participant]
 )
 
@@ -99,7 +98,6 @@ object RoomSnapshot:
       currentIssue = data.state.currentIssue,
       votesRevealed = round.revealed,
       round = data.state.roundNumber,
-      history = data.state.history.toList,
       // The join: a participant appears because they are one, their seat is theirs, and an
       // estimate belonging to nobody present reaches nobody.
       users = data.members.toList

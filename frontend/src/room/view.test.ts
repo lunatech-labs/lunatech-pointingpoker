@@ -21,7 +21,6 @@ const snap = (users: RoomSnapshot['users'], extra: Partial<RoomSnapshot> = {}): 
   currentIssue: 'PP-1',
   votesRevealed: false,
   round: 1,
-  history: [],
   users,
   ...extra
 })
@@ -30,11 +29,10 @@ describe('applySnapshot', () => {
     expect(applySnapshot(snap([row('a', none)], { round: 3 }), []).round).toBe(3)
   })
 
-  it('takes the history it is given, not the snapshot\'s', () => {
+  it('takes the history it is given', () => {
     const e1: Entry = { issue: 'PP-1', outcome: { type: 'Estimate', value: '8' } }
     const e2: Entry = { issue: '', outcome: { type: 'Parked' } }
-    const s = snap([row('a', none)], { history: [{ issue: 'PP-0', outcome: { type: 'Parked' } }] })
-    expect(applySnapshot(s, [e1, e2]).history).toEqual([e1, e2])
+    expect(applySnapshot(snap([row('a', none)]), [e1, e2]).history).toEqual([e1, e2])
   })
 
   it('reads each estimation tag into the row the table renders', () => {

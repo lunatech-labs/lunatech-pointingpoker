@@ -33,7 +33,6 @@ function build(object: ObjectOf) {
     currentIssue: z.string(),
     votesRevealed: z.boolean(),
     round: z.number().int(),
-    history: z.array(entry),
     users: z.array(participant)
   })
   // What GET /rooms/{roomId}/history answers, entries oldest first.

@@ -32,7 +32,6 @@ const frame = JSON.stringify({
   currentIssue: 'PP-1',
   votesRevealed: false,
   round: 1,
-  history: [],
   users: [{ id: 'a', name: 'Alice', seat: { type: 'Voter', estimation: { type: 'NoEstimation' } } }]
 })
 

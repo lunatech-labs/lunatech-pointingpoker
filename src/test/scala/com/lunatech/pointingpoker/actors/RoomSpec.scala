@@ -145,8 +145,6 @@ class RoomSpec extends AnyWordSpec with must.Matchers with BeforeAndAfterAll:
       inbox.expectMessage(Room.Applied)
       inbox.expectMessage(Room.Applied)
       dataProbe.expectMessageType[Room.DataStatus].data.state.history.toList mustBe expected.toList
-      expectSnapshot(userProbe) // The first move's publish; the second carries both entries.
-      expectSnapshot(userProbe).history mustBe expected.toList
     }
 
     "record nothing for a skip" in {
