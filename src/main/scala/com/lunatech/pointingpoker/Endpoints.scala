@@ -72,7 +72,8 @@ object Endpoints:
     given Configuration        = Configuration.default.withDiscriminator("type")
     given Schema[Room.Outcome] = Schema.derived
     given Schema[Room.Entry]   = Schema.derived
-    Schema.derived
+    // tapir leaves a list optional, yet the server always sends the entries.
+    Schema.derived[History].modify(_.entries)(_.copy(isOptional = false))
 
   private val historyBody = stringBodyUtf8AnyFormat(
     Codec.string.format(CodecFormat.Json()).schema(historySchema.as[String])

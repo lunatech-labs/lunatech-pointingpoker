@@ -669,7 +669,8 @@
         "title" : "History",
         "type" : "object",
         "required" : [
-          "round"
+          "round",
+          "entries"
         ],
         "properties" : {
           "round" : {

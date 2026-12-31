@@ -233,7 +233,7 @@ export interface components {
         History: {
             /** Format: int32 */
             round: number;
-            entries?: components["schemas"]["Entry"][];
+            entries: components["schemas"]["Entry"][];
         };
         /** JoinRequest */
         JoinRequest: {
